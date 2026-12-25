@@ -378,7 +378,7 @@ fn a_message_in_a_closed_session_comes_back_with_it() {
     world.until("the end", |world| world.closed == [id.clone()] && world.left().is_empty());
     world.items.clear();
     let path = folder.to_string_lossy().into_owned();
-    world.send(Command::Open { id: id.clone(), folder: path, resume: true, copy: false, say: None });
+    world.send(Command::Open { id: id.clone(), folder: path, resume: true, copy: false, say: None, mode: None });
     world.until("the message", |world| world.came_back() == ["Never sent"]);
     world.send(Command::Warm { id: id.clone() });
     world.until_state(&id, State::Ready);
@@ -695,7 +695,14 @@ fn a_closed_conversation_can_be_opened_again() {
     world.send(Command::Folders);
     world.until("what was known, then what is true now", |world| world.fresh == [false, true]);
     let path = folder.to_string_lossy().into_owned();
-    world.send(Command::Open { id: id.clone(), folder: path, resume: true, copy: false, say: Some("Hi again".into()) });
+    world.send(Command::Open {
+        id: id.clone(),
+        folder: path,
+        resume: true,
+        copy: false,
+        say: Some("Hi again".into()),
+        mode: None,
+    });
     world.until("the answer", |world| world.items(&id).last() == Some(&said("Hello again.")));
     assert_eq!(world.items(&id).len(), 4);
 }
@@ -719,6 +726,7 @@ fn a_copy_works_beside_the_original() {
         resume: false,
         copy: true,
         say: Some("Try it".into()),
+        mode: None,
     });
     world.until_state(&second, State::Ready);
     let copy = world.session(&second).clone();
@@ -739,7 +747,7 @@ fn a_copy_works_beside_the_original() {
     assert!(tide.earlier.iter().any(|earlier| earlier.id == second), "{folders:?}");
     let path = tide.path.clone();
     world.sessions.remove(&second);
-    world.send(Command::Open { id: second.clone(), folder: path, resume: true, copy: false, say: None });
+    world.send(Command::Open { id: second.clone(), folder: path, resume: true, copy: false, say: None, mode: None });
     world.until("it to come back", |world| world.sessions.contains_key(&second));
     let back = world.session(&second);
     assert_eq!((&back.folder, back.copy), (&copy.folder, true));
@@ -768,7 +776,7 @@ fn a_conversation_that_is_open_elsewhere_is_left_alone() {
     fs::create_dir_all(world.settings.config.join("sessions")).unwrap();
     fs::write(world.settings.config.join("sessions/1.json"), live.to_string()).unwrap();
     let path = folder.to_string_lossy().into_owned();
-    world.send(Command::Open { id: "s1".into(), folder: path, resume: true, copy: false, say: None });
+    world.send(Command::Open { id: "s1".into(), folder: path, resume: true, copy: false, say: None, mode: None });
     world.until("the reason", |world| world.troubles.len() == 1);
     assert!(world.troubles[0].contains("is open in"), "{:?}", world.troubles);
     assert!(world.sessions.is_empty());
@@ -1073,7 +1081,7 @@ fn hello_names_what_was_closed() {
     assert_eq!((closed.title.as_deref(), closed.folder.as_str()), (Some("Hi"), folder.to_string_lossy().as_ref()));
     assert!(world.sessions.is_empty());
     let path = folder.to_string_lossy().into_owned();
-    world.send(Command::Open { id: id.clone(), folder: path, resume: true, copy: false, say: None });
+    world.send(Command::Open { id: id.clone(), folder: path, resume: true, copy: false, say: None, mode: None });
     world.until("the conversation", |world| world.items(&id).len() == 2);
 }
 
@@ -1092,4 +1100,214 @@ fn hello_names_the_last_twenty_that_can_be_opened() {
     let ids: Vec<String> = world.earlier.iter().map(|session| session.id.clone()).collect();
     let expected: Vec<String> = (0..21).filter(|n| *n != 3).map(|n| format!("s{n}")).collect();
     assert_eq!(ids, expected);
+}
+
+// What Claude may do without asking.
+
+/// Changes of mode and messages, in the order the pretend Claude got them.
+fn heard(world: &World) -> Vec<String> {
+    let word = |told: Value| {
+        let mode = told["heard"]["request"]["mode"].as_str().map(|mode| format!("to {mode}"));
+        mode.or_else(|| told["heard"]["message"]["content"][0]["text"].as_str().map(String::from))
+    };
+    world.told().into_iter().filter_map(word).collect()
+}
+
+fn in_mode(id: &str, mode: Mode) -> impl Fn(&World) -> bool {
+    move |world| world.sessions.get(id).is_some_and(|session| session.mode == Some(mode))
+}
+
+#[test]
+fn the_mode_changes_while_claude_works() {
+    let (mut world, folder) = World::ready("a");
+    world.play(&folder, &["hear\nsleep 1\nreply Done.\nhear\nreply Again."]);
+    let id = world.open(&folder, None);
+    world.until("it", |world| world.sessions.contains_key(&id));
+    assert_eq!(world.session(&id).mode, None, "nobody has asked Claude yet");
+    world.say(&id, "Work");
+    world.until("what Claude's settings say", in_mode(&id, Mode::Ask));
+    // Quickly past one to the next, as with a key.
+    world.send(Command::Mode { id: id.clone(), mode: Mode::Edits });
+    world.send(Command::Mode { id: id.clone(), mode: Mode::Auto });
+    world.until("the mode", in_mode(&id, Mode::Auto));
+    world.until_state(&id, State::Ready);
+    world.say(&id, "More");
+    world.until("the answer", |world| world.items(&id).last() == Some(&said("Again.")));
+    assert_eq!(world.session(&id).mode, Some(Mode::Auto));
+    assert_eq!(heard(&world), ["Work", "to acceptEdits", "to auto", "More"]);
+    assert!(world.troubles.is_empty(), "{:?}", world.troubles);
+}
+
+#[test]
+fn a_chosen_mode_comes_before_the_first_word_and_stays() {
+    let (mut world, folder) = World::ready("a");
+    let id = uuid::Uuid::new_v4().to_string();
+    let path = folder.to_string_lossy().into_owned();
+    let open = |resume: bool, say: Option<&str>, mode: Option<Mode>| Command::Open {
+        id: id.clone(),
+        folder: path.clone(),
+        resume,
+        copy: false,
+        say: say.map(String::from),
+        mode,
+    };
+    world.send(open(false, Some("Look"), Some(Mode::Plan)));
+    world.until_state(&id, State::Ready);
+    assert_eq!((world.session(&id).mode, heard(&world)), (Some(Mode::Plan), vec!["to plan".into(), "Look".into()]));
+
+    // Changed in its sleep, which wakes nobody.
+    world.stop();
+    world.start();
+    assert_eq!(world.session(&id).mode, Some(Mode::Plan));
+    world.send(Command::Mode { id: id.clone(), mode: Mode::Edits });
+    world.until("the mode", in_mode(&id, Mode::Edits));
+    assert_eq!(world.starts().len(), 1);
+    world.say(&id, "Go on");
+    world.until_state(&id, State::Ready);
+    assert_eq!(heard(&world)[2..], ["to acceptEdits", "Go on"]);
+
+    // Closed and opened again it is as it was.
+    world.send(Command::Close { id: id.clone() });
+    world.until("it to close", |world| world.closed == [id.clone()]);
+    world.until("the process to end", |world| world.left().is_empty());
+    world.send(open(true, None, None));
+    world.until("it to come back", in_mode(&id, Mode::Edits));
+}
+
+#[test]
+fn a_plan_that_was_agreed_to_is_not_made_again() {
+    let mut world = World::new();
+    world.settings.quiet = SECOND;
+    let folder = world.folder("a", true);
+    let status = |mode: &str| json!({"type": "system", "subtype": "status", "permissionMode": mode}).to_string();
+    world.play(&folder, &[&format!("hear\n< {}\nreply Did it.", status("default"))]);
+    world.start();
+    let id = world.open(&folder, None);
+    world.send(Command::Mode { id: id.clone(), mode: Mode::Plan });
+    world.say(&id, "Plan it");
+    world.until("the plan to be over", |world| {
+        world.items(&id).last() == Some(&said("Did it.")) && in_mode(&id, Mode::Ask)(world)
+    });
+    world.until_state(&id, State::Asleep);
+    world.say(&id, "Go on");
+    world.until("the answer", |world| world.items(&id).last() == Some(&said("Hello.")));
+    assert_eq!(
+        (world.session(&id).mode, heard(&world)[1..].to_vec()),
+        (Some(Mode::Ask), vec!["Plan it".into(), "Go on".to_string()])
+    );
+}
+
+#[test]
+fn a_plan_the_settings_asked_for_is_not_made_again_either() {
+    let mut world = World::new();
+    world.settings.quiet = SECOND;
+    let folder = world.folder("a", true);
+    fs::write(folder.join(".plans"), "").unwrap();
+    let agreed = json!({"type": "system", "subtype": "status", "permissionMode": "default"});
+    world.play(&folder, &[&format!("hear\n< {agreed}\nreply Did it.")]);
+    world.start();
+    let id = world.open(&folder, Some("Plan it"));
+    world.until("the plan to be over", |world| {
+        world.items(&id).last() == Some(&said("Did it.")) && in_mode(&id, Mode::Ask)(world)
+    });
+    world.until_state(&id, State::Asleep);
+    assert_eq!(world.session(&id).mode, Some(Mode::Ask));
+    world.say(&id, "Go on");
+    world.until("the answer", |world| world.items(&id).last() == Some(&said("Hello.")));
+    assert_eq!(heard(&world), ["Plan it", "to default", "Go on"]);
+}
+
+#[test]
+fn what_ends_with_its_process_stops_counting() {
+    let mut world = World::new();
+    let folder = world.folder("a", true);
+    let start = r#"< {"type":"system","subtype":"task_started","task_id":"one","task_type":"local_agent","is_backgrounded":true,"description":"look"}"#;
+    world.play(&folder, &[&format!("hear\n{start}\nreply Started.\nhear\nexit 1")]);
+    world.start();
+    let id = world.open(&folder, Some("Look"));
+    world.until_state(&id, State::Ready);
+    assert_eq!(world.session(&id).work[0].state, JobState::Running);
+    world.say(&id, "Go on");
+    world.until_state(&id, State::Failed);
+    let work = &world.session(&id).work;
+    assert!(work.iter().all(|job| job.state == JobState::Stopped && job.until.is_some()), "{work:?}");
+}
+
+#[test]
+fn what_was_allowed_until_it_sleeps_ends_then() {
+    let mut world = World::new();
+    world.settings.quiet = SECOND;
+    let folder = world.folder("a", true);
+    let edits = json!({"type": "system", "subtype": "status", "permissionMode": "acceptEdits"});
+    world.play(&folder, &[&format!("hear\n< {edits}\nreply Did it.")]);
+    world.start();
+    let id = world.open(&folder, Some("Edit"));
+    world.until("the mode", in_mode(&id, Mode::Edits));
+    world.until_state(&id, State::Asleep);
+    world.until("the mode it starts in", in_mode(&id, Mode::Ask));
+}
+
+#[test]
+fn a_mode_claude_refuses_is_not_kept() {
+    let (mut world, folder) = World::ready("a");
+    fs::write(folder.join(".no-auto"), "").unwrap();
+    let id = world.open(&folder, Some("Hi"));
+    world.until_state(&id, State::Ready);
+    world.send(Command::Mode { id: id.clone(), mode: Mode::Plan });
+    world.send(Command::Mode { id: id.clone(), mode: Mode::Auto });
+    world.until("the reason", |world| world.troubles.len() == 1);
+    assert_eq!(world.troubles, ["Claude cannot change to that mode here. It says: No auto today"]);
+    world.until("the mode it is in", in_mode(&id, Mode::Plan));
+    world.stop();
+    world.start();
+    assert_eq!(world.session(&id).mode, Some(Mode::Plan));
+}
+
+#[test]
+fn claudes_own_screen_begins_in_the_chosen_mode_and_changes_it_there() {
+    let (mut world, folder) = World::ready("a");
+    let id = world.open(&folder, None);
+    world.send(Command::Mode { id: id.clone(), mode: Mode::Auto });
+    world.send(Command::Terminal { id: id.clone(), on: true, dark: false, columns: 60, lines: 12 });
+    world.until("the screen", |world| world.screen.is_some() && world.session(&id).state == State::Ready);
+    assert_eq!(world.told()[0]["start"], json!(["--permission-mode", "auto", "--session-id", id]));
+    world.send(Command::Mode { id: id.clone(), mode: Mode::Plan });
+    world.until("the reason", |world| world.troubles.len() == 1);
+    assert_eq!(world.session(&id).mode, Some(Mode::Auto));
+}
+
+// Agents, workflows and what else goes on beside a turn.
+
+#[test]
+fn one_agent_is_stopped_and_the_rest_goes_on() {
+    let (mut world, folder) = World::ready("a");
+    let start = |task: &str| {
+        format!(
+            r#"< {{"type":"system","subtype":"task_started","task_id":"{task}","task_type":"local_agent","description":"look at {task}"}}"#
+        )
+    };
+    world.play(&folder, &[&format!("hear\n{}\n{}\nreply Started.\nhear\nreply Hello.", start("one"), start("two"))]);
+    let id = world.open(&folder, None);
+    world.say(&id, "Look");
+    world.until_state(&id, State::Ready);
+    let states = |world: &World| world.session(&id).work.iter().map(|job| job.state).collect::<Vec<_>>();
+    assert_eq!(states(&world), [JobState::Running, JobState::Running]);
+    assert!(world.session(&id).work.iter().all(|job| job.since > 1_700_000_000_000 && job.until.is_none()));
+
+    world.send(Command::StopJob { id: id.clone(), job: "one".into() });
+    world.until("it to stop", |world| states(world) == [JobState::Stopped, JobState::Running]);
+    assert!(world.session(&id).work[0].until.is_some());
+    assert_eq!(world.session(&id).background.as_deref(), Some("Look at two"));
+
+    // Claude Code can say no to that.
+    fs::write(folder.join(".no-stop"), "").unwrap();
+    world.send(Command::StopJob { id: id.clone(), job: "two".into() });
+    world.until("the reason", |world| {
+        world.troubles.iter().any(|words| words.contains("could not stop that. It says: Not that one"))
+    });
+    assert_eq!(states(&world)[1], JobState::Running);
+
+    world.say(&id, "Go on");
+    // What is over has been seen.
+    world.until("only what runs", |world| states(world) == [JobState::Running]);
 }

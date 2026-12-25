@@ -30,7 +30,7 @@ struct ResumeTests {
         return rig
     }
 
-    private func woken(_ rig: Rig) -> [SessionID] { rig.sent.compactMap { if case .open(let id, _, true, false, nil) = $0 { id } else { nil } } }
+    private func woken(_ rig: Rig) -> [SessionID] { rig.sent.compactMap { if case .open(let id, _, true, false, nil, _) = $0 { id } else { nil } } }
 
     @Test func everyFolderIsOnOneListTheNewestFirst() {
         let rig = rig()

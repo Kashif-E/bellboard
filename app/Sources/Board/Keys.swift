@@ -2,7 +2,7 @@ import Foundation
 
 /// The keys that belong to the views. Everything with a menu item goes through `perform`.
 enum Press: Equatable {
-    case escape, enter, commandEnter, commandDown, up, down, pageUp, pageDown, bracketLeft, bracketRight
+    case escape, enter, commandEnter, commandDown, up, down, pageUp, pageDown, bracketLeft, bracketRight, backTab
     case digit(Int)
 }
 
@@ -38,6 +38,7 @@ extension BoardModel {
             guard isReviewing, !typing else { return false }
             turnFile(key == .bracketLeft ? -1 : 1)
             return true
+        case .backTab: return turnMode(writing: typing)
         case .digit(let digit):
             guard !typing, !listening, let talk = frontTalk, let options = talk.current?.options, options.indices.contains(digit - 1) else { return false }
             if cuts(talk) { enlarge(talk.id); return true }

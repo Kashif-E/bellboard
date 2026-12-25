@@ -14,7 +14,7 @@ fn survives<T: serde::Serialize + serde::de::DeserializeOwned>(text: &str) -> us
 
 #[test]
 fn commands_survive_the_round_trip() {
-    assert_eq!(survives::<Command>(include_str!("../../contract/commands.json")), 25);
+    assert_eq!(survives::<Command>(include_str!("../../contract/commands.json")), 27);
 }
 
 #[test]

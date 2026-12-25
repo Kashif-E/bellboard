@@ -244,6 +244,65 @@ struct PictureTests {
         }
     }
 
+    /// The list a pane opens, which has a window of its own.
+    private static func halted(_ job: Job) -> Job {
+        var one = job
+        if [.running, .waiting].contains(one.state) { (one.state, one.line, one.until) = (.stopped, "", one.since + 90_000) }
+        one.phases = one.phases.map { Job.Phase(title: $0.title, jobs: $0.jobs.map(halted)) }
+        return one
+    }
+
+    @Test func atWork() async throws {
+        for dark in [false, true] {
+            let model = Sample.model(dark ? .agentsNight : .agents)
+            let talk = try #require(model.talks["recipe-box"])
+            let card = NSHostingView(rootView: WorkCard(model: model, talk: talk).background(Color.page))
+            card.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let stage = await Stage(model, card.fittingSize)
+            (stage.window.appearance, stage.window.contentView) = (card.appearance, card)
+            await stage.settle()
+            try stage.keep(dark ? "x-at-work-night" : "x-at-work")
+        }
+        // Beside each other the panes are narrow, and there is no side panel.
+        let model = Sample.model(.agents)
+        model.perform(.details)
+        model.openBeside("harbour-site")
+        try await Stage(model).keep("x-at-work-beside")
+        model.openBeside("invoice-api")
+        model.openBeside("photo-import")
+        try await Stage(model).keep("x-at-work-four")
+        let quiet = Sample.model(.agents)
+        if var one = quiet.talks["recipe-box"]?.session {
+            (one.state, one.mode) = (.ready, .ask)
+            quiet.hear(.session(one))
+        }
+        try await Stage(quiet, CGSize(width: 1000, height: 780)).keep("x-at-work-ready")
+        // One was stopped halfway, in a pane as narrow as a pane to read in can be, and Claude has something to say.
+        for wide in [300, 360, 420] {
+            let halted = Sample.model(.agents)
+            halted.perform(.details)
+            if var one = halted.talks["recipe-box"]?.session {
+                (one.state, one.mode) = (wide == 300 ? .ready : .working, .edits)
+                if wide != 360 { one.work = one.work.map(Self.halted) }
+                halted.hear(.session(one))
+                if wide == 300 { halted.hear(.trouble(id: one.id, words: "Claude cannot change to that mode here. It says: not on this plan")) }
+            }
+            let pane = NSHostingView(rootView: PaneView(model: halted, talk: try #require(halted.talks["recipe-box"]), width: CGFloat(wide), height: 420).frame(width: CGFloat(wide), height: 420).background(Color.page))
+            let stage = await Stage(halted, CGSize(width: wide, height: 420))
+            stage.window.contentView = pane
+            await stage.settle()
+            try stage.keep("x-at-work-\(wide)")
+            let list = NSHostingView(rootView: WorkCard(model: halted, talk: try #require(halted.talks["recipe-box"])).background(Color.page))
+            let sheet = await Stage(halted, list.fittingSize)
+            sheet.window.contentView = list
+            await sheet.settle()
+            if wide == 420 { try sheet.keep("x-at-work-halted") }
+        }
+        let small = Sample.model(.agents)
+        small.perform(.details)
+        try await Stage(small, CGSize(width: 720, height: 480)).keep("x-at-work-small")
+    }
+
     @Test func aside() async throws {
         for dark in [false, true] {
             let model = Sample.model(.main)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The plan and the changed files, beside a conversation.
+/// What is running, the plan and the changed files, beside a conversation.
 struct Details: View {
     let model: BoardModel, talk: Talk
 
@@ -9,6 +9,10 @@ struct Details: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if !talk.session.work.isEmpty {
+                    Text(!talk.session.going.isEmpty ? "Running" : talk.session.work.allSatisfy { $0.state == .done } ? "Finished" : "No longer running").letters(14, .semibold).accessibilityAddTraits(.isHeader)
+                    WorkList(model: model, talk: talk).padding(.bottom, 18)
+                }
                 Text("Plan").letters(14, .semibold).accessibilityAddTraits(.isHeader)
                 if talk.session.plan.isEmpty { Text("Claude hasn’t made a plan here. Small jobs don’t need one.").foregroundStyle(.soft).lineSpacing(4) }
                 ForEach(Array(talk.session.plan.enumerated()), id: \.offset) { _, step in
@@ -43,7 +47,7 @@ struct Details: View {
         }
         .overlay(alignment: .leading) { Rectangle().fill(Color.ink(Ink.line)).frame(width: 1) }
         .environment(\.larger, larger)
-        .accessibilityElement(children: .contain).accessibilityLabel("Plan and changes")
+        .accessibilityElement(children: .contain).accessibilityLabel("Plan, changes and what is running")
     }
 
     private func symbol(_ state: PlanStep.State) -> String {

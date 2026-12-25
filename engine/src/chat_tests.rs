@@ -1,8 +1,9 @@
 use super::*;
-use crate::protocol::{Step, StepIcon};
+use crate::protocol::{JobKind, Step, StepIcon};
 use serde_json::json;
 
-const RECORDINGS: [(&str, &str); 5] = [
+const RECORDINGS: [(&str, &str); 6] = [
+    ("agents", include_str!("../tests/recordings/agents.txt")),
     ("allow", include_str!("../tests/recordings/allow.txt")),
     ("deny", include_str!("../tests/recordings/deny.txt")),
     ("ask", include_str!("../tests/recordings/ask.txt")),
@@ -36,7 +37,23 @@ fn live(name: &str) -> Chat {
 /// The same conversation the way a transcript has it.
 fn written(name: &str) -> Vec<Value> {
     let keep = |line: &Value| matches!(line["type"].as_str(), Some("user" | "assistant"));
+    // That something in the background is over is only said to Claude there, in tags.
+    let notice = |line: Value| {
+        let text = |key: &str| line[key].as_str().unwrap_or_default();
+        if line["subtype"] != "task_notification" || line["owned_by_subagent"] == true {
+            return line;
+        }
+        let words = format!(
+            "<task-notification>\n<task-id>{}</task-id>\n<tool-use-id>{}</tool-use-id>\n<status>{}</status>\n<result>{}</result>\n</task-notification>",
+            text("task_id"),
+            text("tool_use_id"),
+            text("status"),
+            text("summary")
+        );
+        json!({"type": "user", "origin": {"kind": "task-notification"}, "message": {"role": "user", "content": words}})
+    };
     recording(name)
+        .map(|(told, line)| (told, notice(line)))
         .filter(|(told, line)| !told && keep(line))
         .map(|(_, mut line)| {
             let line_ = line.as_object_mut().unwrap();
@@ -411,6 +428,17 @@ fn what_goes_on_after_the_turn_is_known() {
 }
 
 #[test]
+fn what_a_transcript_left_running_is_over() {
+    let lines = [
+        tool("t1", "Bash", json!({"command": "npm run dev", "run_in_background": true})),
+        result("t1", "Command running in background with ID: b1", json!({"backgroundTaskId": "b1"})),
+    ];
+    let chat = Chat::read(lines.into_iter(), false);
+    assert!(!chat.runs_something());
+    assert_eq!(steps_of(&chat.items[0])[0].note, "Stopped");
+}
+
+#[test]
 fn work_in_the_background_has_a_name() {
     let start = |task: &str, call: &str, about: &str| json!({"type": "system", "subtype": "task_started", "task_id": task, "tool_use_id": call, "description": about});
     let end = |task: &str| json!({"type": "system", "subtype": "task_notification", "task_id": task});
@@ -516,4 +544,108 @@ fn an_answer_does_not_wait_past_the_end_of_the_turn() {
     chat.say_instead("call", "Something else", &[]);
     chat.hear(&json!({"type": "result", "subtype": "success", "is_error": false}));
     assert!(!chat.working());
+}
+
+#[test]
+fn agents_and_a_workflow_are_followed_to_their_end() {
+    let mut seen: Vec<String> = Vec::new();
+    let chat = play("agents", |chat, _| {
+        chat.stamp(1);
+        let state = |job: &Job| format!("{} {:?}: {}", job.name, job.state, job.line);
+        let now = chat.work().iter().map(state).collect::<Vec<_>>().join(" | ");
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+    });
+    let told = |words: &str| assert!(seen.iter().any(|now| now.contains(words)), "{words} is not in {seen:#?}");
+    told("Count the words in notes Running: Reading notes.md | Look at b.txt Running: ");
+    told("Look at b.txt Running: Pause for 12 seconds | Check both files Running: Read, 1 of 2 done");
+    told("Check both files Running: Judge, 0 of 1 done");
+
+    let work = chat.work();
+    let kinds: Vec<JobKind> = work.iter().map(|job| job.kind).collect();
+    assert_eq!(kinds, [JobKind::Agent, JobKind::Agent, JobKind::Workflow]);
+    assert!(work.iter().all(|job| job.state == JobState::Done && job.until.is_some()) && !chat.runs_something());
+    assert_eq!(work[0].line, "notes.md has 1 word: \"Tide\", which is the only line in the file (a heading)…");
+    assert_eq!(work[2].line, "3 agents");
+
+    // Its steps tell the same, in Claude's words and without what is only meant for Claude.
+    let steps: Vec<&Step> =
+        chat.items.iter().filter(|item| matches!(item, Item::Steps { .. })).flat_map(steps_of).collect();
+    let labels: Vec<(&str, &str)> = steps.iter().map(|step| (step.label.as_str(), step.note.as_str())).collect();
+    assert_eq!(labels, [("Count the words in notes", ""), ("Look at b.txt", ""), ("Check both files", "")]);
+    assert_eq!(steps[0].lines.len(), 1, "{:?}", steps[0].lines);
+    assert!(steps[0].lines[0].starts_with("`notes.md` has") && steps[1].lines[0].starts_with("`b.txt` contains"));
+}
+
+#[test]
+fn what_is_over_is_shown_until_the_person_writes_again() {
+    let start = |task: &str| json!({"type": "system", "subtype": "task_started", "task_id": task, "task_type": "local_agent", "description": task});
+    let mut chat = Chat::default();
+    chat.say("Look", &[], true);
+    chat.hear(&json!({"type": "user", "isReplay": true, "message": {"content": "Look"}}));
+    chat.hear(&start("one"));
+    chat.hear(&start("two"));
+    chat.hear(&json!({"type": "system", "subtype": "task_notification", "task_id": "one", "status": "completed"}));
+    chat.hear(&json!({"type": "result", "is_error": false}));
+    assert_eq!(chat.work().len(), 2);
+    chat.say("And now?", &[], true);
+    assert_eq!(chat.work().len(), 2, "Claude has not read it yet");
+    chat.hear(&json!({"type": "user", "isReplay": true, "message": {"content": "And now?"}}));
+    assert_eq!(chat.work().iter().map(|job| job.name.as_str()).collect::<Vec<_>>(), ["Two"]);
+}
+
+#[test]
+fn work_ends_with_its_process() {
+    let mut chat = Chat::default();
+    chat.hear(&tool("t1", "Agent", json!({"description": "look around", "run_in_background": true})));
+    chat.hear(&json!({"type": "system", "subtype": "task_started", "task_id": "a", "tool_use_id": "t1", "task_type": "local_agent", "description": "look around"}));
+    chat.hear(&result("t1", "Started", json!({"isAsync": true})));
+    chat.end();
+    assert!(!chat.runs_something());
+    assert_eq!(chat.work()[0].state, JobState::Stopped);
+    assert_eq!(steps_of(&chat.items[0])[0].note, "Stopped");
+}
+
+#[test]
+fn a_transcript_knows_how_background_work_ended() {
+    let note = |call: &str, status: &str| {
+        format!(
+            "<task-notification>\n<tool-use-id>{call}</tool-use-id>\n<status>{status}</status>\n<result>All clear.</result>\n</task-notification>"
+        )
+    };
+    let lines = vec![
+        tool("t1", "Agent", json!({"description": "look around"})),
+        result("t1", "Started", json!({"isAsync": true})),
+        tool("t2", "Bash", json!({"command": "npm test", "description": "test it"})),
+        result("t2", "Started", json!({"backgroundTaskId": "b"})),
+        json!({"type": "user", "origin": {"kind": "task-notification"}, "message": {"content": note("t1", "completed")}}),
+        json!({"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "task-notification", "prompt": note("t2", "failed")}}),
+    ];
+    let chat = Chat::read(lines.into_iter(), false);
+    let steps: Vec<&Step> = chat.items.iter().flat_map(steps_of).collect();
+    let told: Vec<(&str, bool, &[String])> =
+        steps.iter().map(|step| (step.note.as_str(), step.failed, step.lines.as_slice())).collect();
+    assert_eq!(told[0], ("", false, &["All clear.".to_string()][..]));
+    assert_eq!((told[1].0, told[1].1), ("Failed", true));
+}
+
+#[test]
+fn a_workflow_is_named_by_what_it_is_for() {
+    let named = |input: Value| {
+        let mut chat = Chat::default();
+        chat.hear(&tool("t", "Workflow", input));
+        let step = steps_of(&chat.items[0])[0].clone();
+        (step.label, step.lines, chat.doing().to_string())
+    };
+    let script =
+        "export const meta = {\n  name: 'check-files',\n  description: 'Check that it\\'s right',\n}\nawait agent('x')";
+    assert_eq!(
+        named(json!({"script": script})),
+        ("Check that it's right".into(), vec![], "Checking that it's right".into())
+    );
+    assert_eq!(named(json!({"script": "const meta = {name: `é tests`}"})).0, "É tests");
+    assert_eq!(named(json!({"name": "review-changes"})).0, "Review changes");
+    assert_eq!(named(json!({"scriptPath": "/work/a/slow-check.js"})).0, "Slow check");
+    assert_eq!(named(json!({"script": "nothing here"})).0, "Run a workflow");
 }

@@ -1,6 +1,6 @@
 [
-{"do":"open","id":"4a0338c7-163d-4e4f-9aed-bad002a5899a","folder":"/work/tide-tables","resume":false,"copy":false,"say":"Round the tide times"},
-{"do":"open","id":"4a0338c7-163d-4e4f-9aed-bad002a5899b","folder":"/work/tide-tables","resume":true,"copy":true,"say":null},
+{"do":"open","id":"4a0338c7-163d-4e4f-9aed-bad002a5899a","folder":"/work/tide-tables","resume":false,"copy":false,"say":"Round the tide times","mode":"plan"},
+{"do":"open","id":"4a0338c7-163d-4e4f-9aed-bad002a5899b","folder":"/work/tide-tables","resume":true,"copy":true,"say":null,"mode":null},
 {"do":"warm","id":"a"},
 {"do":"say","id":"a","text":"Yes, do it","files":["/work/a b.png"]},
 {"do":"answer","id":"a","ask":"r1","reply":{"kind":"allow"}},
@@ -10,6 +10,8 @@
 {"do":"answer","id":"a","ask":"r1","reply":{"kind":"choose","answers":[["Blue"],["One","Two"]]}},
 {"do":"answer","id":"a","ask":"r1","reply":{"kind":"said","words":"Neither"}},
 {"do":"stop","id":"a"},
+{"do":"stop_job","id":"a","job":"w1"},
+{"do":"mode","id":"a","mode":"auto"},
 {"do":"seen","id":"a"},
 {"do":"close","id":"a"},
 {"do":"order","ids":["b","a"]},

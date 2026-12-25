@@ -243,6 +243,8 @@ public final class BoardModel {
         case .busy: break
         case .trouble(let id, let words):
             if let id { opening.remove(id) } else { opening = [] }
+            // It may have been why something could not be stopped, so that can be tried again.
+            if let id { talks[id]?.stopping = [] }
             if let id, let talk = talks[id], shows(id) { talk.trouble = words } else {
                 tell(id.flatMap { talks[$0]?.session.name }.map { "\($0): \(words)" } ?? words, for: nil)
             }
@@ -293,6 +295,7 @@ public final class BoardModel {
         }
         let old = talk.session
         talk.update(session)
+        if !talk.stopping.isEmpty { talk.stopping.formIntersection(session.going.map(\.id)) }
         if session.ask?.id != old.ask?.id {
             let speaking = !talk.draft.trimmed.isEmpty || !talk.files.isEmpty || voice?.id == session.id
             talk.caught = session.ask != nil && speaking ? clock.now() : nil
@@ -520,7 +523,7 @@ public final class BoardModel {
         // The words stay in their box until the session is here: the folder may be refused.
         coming[id] = task
         opening.insert(id)
-        send(.open(id: id, folder: folder.path, resume: false, copy: folder.copies, say: task.isEmpty ? nil : task))
+        send(.open(id: id, folder: folder.path, resume: false, copy: folder.copies, say: task.isEmpty ? nil : task, mode: start.mode))
     }
 
     func carryOn(_ earlier: Folder.Earlier, in folder: Folder) {

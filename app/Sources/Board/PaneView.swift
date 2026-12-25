@@ -138,14 +138,19 @@ struct PaneView: View {
         .padding(EdgeInsets(top: 78, leading: 16, bottom: 18, trailing: 16))
     }
 
+    /// Too narrow for the words beside the buddy and those of its buttons. What a session says for itself comes first.
+    private func narrow(_ least: Int) -> Bool { width < CGFloat(least + 20 * model.step) }
+
     private var buddy: some View {
         HStack(alignment: .bottom, spacing: 10) {
             BuddyView(talk.session.buddy, talk.act(listening: listening), size: perch)
             HStack(alignment: .lastTextBaseline, spacing: 6) {
                 TimelineView(.everyMinute) { _ in
-                    Text(listening ? model.voice?.words(working: talk.working) ?? "" : talk.status(at: model.clock.now()))
+                    let words = listening ? model.voice?.words(working: talk.working) ?? "" : talk.status(at: model.clock.now())
+                    Text(words)
                         .font(.small).foregroundStyle(talk.isBad && !listening ? Color.bad : .soft)
-                        .lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .lineLimit(narrow(400) ? 4 : 3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .help(talk.isBad ? words : "")
                 }
                 if listening, talk.working {
                     // Its shape is taller than its words, which stand on the same line as the others.
@@ -155,8 +160,15 @@ struct PaneView: View {
             }
             .padding(.bottom, 12)
             Spacer(minLength: 0)
+            if !listening {
+                HStack(spacing: 0) {
+                    if !talk.session.work.isEmpty { WorkMenu(model: model, talk: talk, brief: narrow(400)) }
+                    ModeMenu(mode: talk.session.mode, brief: narrow(talk.session.work.isEmpty ? 400 : 500)) { mode in mode.map { model.choose($0, for: talk) } }
+                }
+                .padding(.bottom, 4)
+            }
         }
-        .padding(.leading, 16)
+        .padding(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 6))
     }
 
     private var latest: some View {

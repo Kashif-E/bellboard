@@ -11,11 +11,13 @@ public typealias SessionID = String
 // MARK: To the engine
 
 public enum Command: Equatable, Sendable {
-    case open(id: SessionID, folder: String, resume: Bool, copy: Bool, say: String?)
+    case open(id: SessionID, folder: String, resume: Bool, copy: Bool, say: String?, mode: Mode? = nil)
     case warm(id: SessionID)
     case say(id: SessionID, text: String, files: [String])
     case answer(id: SessionID, ask: String, reply: Reply)
     case stop(id: SessionID)
+    case stopJob(id: SessionID, job: String)
+    case mode(id: SessionID, mode: Mode)
     case seen(id: SessionID)
     case close(id: SessionID)
     case order(ids: [SessionID])
@@ -80,10 +82,37 @@ public struct Session: Codable, Equatable, Identifiable, Sendable {
     public var seen: Int
     /// "Run every test": work that goes on after the turn that started it.
     public var background: String?
+    /// Agents, workflows and commands in the background, the oldest first.
+    public var work: [Job] = []
     public var ask: Ask?
     public var plan: [PlanStep]
     public var files: [FileNote]
     public var terminal: Bool
+    /// Nil until Claude has said it: its settings decide, and nobody chose anything else.
+    public var mode: Mode?
+}
+
+/// What Claude may do without asking.
+public enum Mode: String, Codable, Sendable { case ask, edits, plan, auto, never, unchecked }
+
+/// Something Claude started that goes on beside its own turn.
+public struct Job: Codable, Equatable, Identifiable, Sendable {
+    public enum Kind: String, Codable, Sendable { case agent, workflow, command }
+    public enum State: String, Codable, Sendable { case waiting, running, done, failed, stopped }
+    public struct Phase: Codable, Equatable, Sendable {
+        public var title: String
+        public var jobs: [Job]
+    }
+    public var id: String
+    public var kind: Kind
+    public var name: String
+    public var state: State
+    /// What it does now, or how it ended.
+    public var line: String
+    public var since: Double
+    public var until: Double?
+    /// The parts of a workflow. Those still to come have no jobs yet.
+    public var phases: [Phase]
 }
 
 public enum Ask: Equatable, Sendable {
@@ -240,12 +269,13 @@ extension Command: Encodable {
             if let id { try c.encode(id, forKey: "id") }
         }
         switch self {
-        case .open(let id, let folder, let resume, let copy, let say):
+        case .open(let id, let folder, let resume, let copy, let say, let mode):
             try name("open", id)
             try c.encode(folder, forKey: "folder")
             try c.encode(resume, forKey: "resume")
             try c.encode(copy, forKey: "copy")
             try c.encode(say, forKey: "say")
+            try c.encode(mode, forKey: "mode")
         case .warm(let id): try name("warm", id)
         case .say(let id, let text, let files):
             try name("say", id)
@@ -256,6 +286,12 @@ extension Command: Encodable {
             try c.encode(ask, forKey: "ask")
             try c.encode(reply, forKey: "reply")
         case .stop(let id): try name("stop", id)
+        case .stopJob(let id, let job):
+            try name("stop_job", id)
+            try c.encode(job, forKey: "job")
+        case .mode(let id, let mode):
+            try name("mode", id)
+            try c.encode(mode, forKey: "mode")
         case .seen(let id): try name("seen", id)
         case .close(let id): try name("close", id)
         case .order(let ids):

@@ -23,6 +23,7 @@ mod store;
 mod talk;
 mod term;
 mod words;
+mod work;
 
 use board::{Board, Msg};
 use protocol::{Command, Event};

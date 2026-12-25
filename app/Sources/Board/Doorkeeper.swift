@@ -103,6 +103,7 @@ struct Doorkeeper: NSViewRepresentable {
                 let resting = event.timestamp - lastKey > 1, empty = (area as? FieldView.Area)?.string.isEmpty ?? !writes
                 let typing = switch press {
                 case .digit, .bracketLeft, .bracketRight: !(resting && empty)
+                case .backTab: area is FieldView.Area
                 default: writes
                 }
                 if model.press(press, typing: typing) { return true }
@@ -181,6 +182,7 @@ struct Doorkeeper: NSViewRepresentable {
             case (125, []): return .down
             case (116, []): return .pageUp
             case (121, []): return .pageDown
+            case (48, .shift): return .backTab
             default: break
             }
             guard held.isEmpty, let key = event.charactersIgnoringModifiers else { return nil }

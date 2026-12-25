@@ -6,8 +6,8 @@ import Screen
 @MainActor
 public enum Sample {
     public enum Scene: String, CaseIterable, Sendable {
-        case main, read, review, everything, ask, choose, failed, split, voice, night, reviewNight, start, resume
-        public var isDark: Bool { self == .night || self == .reviewNight }
+        case main, read, review, everything, ask, choose, failed, split, voice, night, reviewNight, start, resume, agents, agentsNight
+        public var isDark: Bool { self == .night || self == .reviewNight || self == .agentsNight }
     }
 
     public static func model(_ scene: Scene) -> BoardModel {
@@ -17,6 +17,7 @@ public enum Sample {
         let model = BoardModel(send: { command in pretend.hear(command) }, clock: clock, listener: Ear())
         pretend.answer = { [weak model] event in model?.hear(event) }
         var sessions = Pretend.sessions
+        if scene == .agents || scene == .agentsNight { sessions[0].work = Pretend.work }
         if scene == .everything {
             sessions = sessions.map { session in
                 guard case .permission(var ask)? = session.ask else { return session }
@@ -51,6 +52,7 @@ public enum Sample {
         switch scene {
         case .review, .reviewNight: model.read("/work/recipe-box/TimerStore.swift", of: "recipe-box")
         case .everything: model.perform(.catchUp)
+        case .agents, .agentsNight: model.perform(.details)
         case .start: model.perform(.newSession)
         case .resume: model.perform(.resume)
         case .voice:
@@ -87,13 +89,18 @@ private final class Pretend {
             if case .choose(let answers) = reply { add(id, .you(text: answers.flatMap(\.self).joined(separator: ", "), files: [])) }
             if case .deny = reply { change(id) { ($0.state, $0.ask, $0.line) = (.stopped, nil, "Not run") } } else { work(id, "Carrying on") }
         case .stop(let id): change(id) { ($0.state, $0.line, $0.touched) = (.stopped, "Stopped", Self.at(0)) }
+        case .mode(let id, let mode): change(id) { $0.mode = mode }
+        case .stopJob(let id, let job):
+            change(id) { session in
+                for at in session.work.indices where session.work[at].id == job { (session.work[at].state, session.work[at].line, session.work[at].until) = (.stopped, "", Self.at(0)) }
+            }
         case .close(let id):
             sessions.removeAll { $0.id == id }
             answer(.closed(id: id))
-        case .open(let id, let folder, let resume, let copy, let say):
+        case .open(let id, let folder, let resume, let copy, let say, let mode):
             let twice = sessions.count { $0.folder == folder }
             var new = Self.session(id, .next(for: folder, here: sessions.map(\.buddy)), .ready, "Ready", 0)
-            (new.folder, new.copy, new.branch) = (folder, copy, copy ? nil : "main")
+            (new.folder, new.copy, new.branch, new.mode) = (folder, copy, copy ? nil : "main", mode ?? .ask)
             new.name = folder.fileName + (twice > 0 ? " \(twice + 1)" : "")
             sessions.insert(new, at: 0)
             if resume, let one = Self.folders.flatMap(\.earlier).first(where: { $0.id == id }) { new.title = one.title }
@@ -134,12 +141,12 @@ private final class Pretend {
     static func session(_ name: String, _ buddy: Buddy, _ state: Session.State, _ line: String, _ ago: Double) -> Session {
         Session(
             id: name, name: name, folder: "/work/\(name)", branch: "main", copy: false, title: nil, buddy: buddy, state: state, line: line, gist: "",
-            since: at(ago), touched: at(ago), unread: false, seen: items[name]?.count ?? 0, ask: nil, plan: [], files: [], terminal: false)
+            since: at(ago), touched: at(ago), unread: false, seen: items[name]?.count ?? 0, ask: nil, plan: [], files: [], terminal: false, mode: .ask)
     }
 
     static let sessions: [Session] = {
         var fox = session("recipe-box", .fox, .working, "Running every test", 2)
-        fox.branch = "cook-mode"
+        (fox.branch, fox.mode) = ("cook-mode", .edits)
         fox.plan = [
             PlanStep(text: "Keep the screen awake while cooking", state: .done), PlanStep(text: "Let it sleep again on leaving", state: .done),
             PlanStep(text: "Keep the timer going when locked", state: .done), PlanStep(text: "Run every test", state: .now),
@@ -177,6 +184,25 @@ private final class Pretend {
         ], several: false)])
 
         return [fox, rabbit, robot, frog, ghost, session("weather-widget", .bear, .asleep, "Closed", 60 * 46)]
+    }()
+
+    static let work: [Job] = {
+        @MainActor func agent(_ id: String, _ name: String, _ state: Job.State, _ line: String, _ ago: Double, _ took: Double? = nil) -> Job {
+            Job(id: id, kind: .agent, name: name, state: state, line: line, since: ago > 0 ? at(ago) : 0, until: took.map { at(ago - $0) }, phases: [])
+        }
+        return [
+            agent("timers", "Look for other timers that stop", .done, "The egg timer has the same fault", 1.8, 0.7),
+            agent("phones", "Try it on an older phone", .running, "Reading TimerStore.swift", 0.6),
+            Job(id: "review", kind: .workflow, name: "Review every change", state: .running, line: "Review, 1 of 3 done", since: at(1.4), until: nil, phases: [
+                .init(title: "Read", jobs: [agent("1", "Read: views", .done, "", 1.4, 0.4), agent("2", "Read: store", .done, "", 1.4, 0.3)]),
+                .init(title: "Review", jobs: [
+                    agent("3", "Review: battery", .done, "Holding the screen awake is let go in time", 0.9, 0.5), agent("4", "Review: wording", .running, "Reading CookModeView.swift", 0.9),
+                    agent("5", "Review: tests", .waiting, "", 0),
+                ]),
+                .init(title: "Sum up", jobs: []),
+            ]),
+            Job(id: "watch", kind: .command, name: "Watch the test phone’s log", state: .running, line: "", since: at(12), until: nil, phases: []),
+        ]
     }()
 
     private static func step(_ label: String, _ note: String, _ icon: Step.Icon, _ lines: [String], paths: [String] = [], failed: Bool = false) -> Step {

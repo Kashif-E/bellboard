@@ -1,6 +1,7 @@
 //! Talking to one Claude: its process, what is written to it and what it answers, line by line.
 
 use crate::ask;
+use crate::protocol::Mode;
 use crate::shell::{self, Heard, Launch, Tell};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -24,6 +25,28 @@ const ARGS: [&str; 10] = [
     "--permission-prompt-tool",
     "stdio",
 ];
+
+/// What Claude Code calls them.
+const MODES: [(Mode, &str); 6] = [
+    (Mode::Ask, "default"),
+    (Mode::Edits, "acceptEdits"),
+    (Mode::Plan, "plan"),
+    (Mode::Auto, "auto"),
+    (Mode::Never, "dontAsk"),
+    (Mode::Unchecked, "bypassPermissions"),
+];
+/// Tells the answers about modes from the others.
+const MODE: &str = "mode-";
+const JOB: &str = "job-";
+
+pub fn name(mode: Mode) -> &'static str {
+    MODES.iter().find(|(known, _)| *known == mode).map_or("default", |(_, name)| name)
+}
+
+/// None for one this app does not know yet.
+pub fn mode(name: &Value) -> Option<Mode> {
+    MODES.iter().find(|(_, known)| name == known).map(|(mode, _)| *mode)
+}
 
 pub struct Talk {
     pub pid: u32,
@@ -142,6 +165,23 @@ impl Talk {
         }));
     }
 
+    /// Ends one agent, workflow or command, and lets the rest go on.
+    pub fn stop(&self, job: &str) {
+        self.write(json!({
+            "type": "control_request",
+            "request_id": format!("{JOB}{}", uuid::Uuid::new_v4()),
+            "request": {"subtype": "stop_task", "task_id": job}
+        }));
+    }
+
+    pub fn change(&self, mode: Mode) {
+        self.write(json!({
+            "type": "control_request",
+            "request_id": format!("{MODE}{}", uuid::Uuid::new_v4()),
+            "request": {"subtype": "set_permission_mode", "mode": name(mode)}
+        }));
+    }
+
     /// Claude ends when there is nothing more to read.
     pub fn close(&mut self) {
         self.input = None;
@@ -167,8 +207,15 @@ fn listen(mut output: impl BufRead, first: &str, tell: &Tell) {
             "control_request" => tell(Heard::Strange(id.into())),
             "control_cancel_request" => tell(Heard::Withdrawn(id.into())),
             "control_response" => {
-                if line["response"]["request_id"] == first {
-                    tell(Heard::Ready);
+                let (answer, body) = (&line["response"], &line["response"]["response"]);
+                let to = answer["request_id"].as_str().unwrap_or_default();
+                let why = || answer["error"].as_str().unwrap_or_default().to_string();
+                if to == first {
+                    tell(Heard::Ready(mode(&body["current_permission_mode"])));
+                } else if to.starts_with(MODE) {
+                    tell(Heard::Mode(if answer["subtype"] == "error" { Err(why()) } else { Ok(mode(&body["mode"])) }));
+                } else if to.starts_with(JOB) && answer["subtype"] == "error" {
+                    tell(Heard::NotStopped(why()));
                 }
             }
             "stream_event" if !shown(&line["event"]) => {}

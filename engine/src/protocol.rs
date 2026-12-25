@@ -15,13 +15,18 @@ pub type Id = String;
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Command {
     /// A new session, or an earlier one when `resume` is true. The window makes up the id of a new one.
-    /// `copy` gives it a git worktree of its own. `say` is its first message.
-    Open { id: Id, folder: String, resume: bool, copy: bool, say: Option<String> },
+    /// `copy` gives it a git worktree of its own. `say` is its first message, and
+    /// `mode` what it may do from the start. None leaves that to Claude Code's settings, or to how it was.
+    Open { id: Id, folder: String, resume: bool, copy: bool, say: Option<String>, mode: Option<Mode> },
     /// Someone began to write: start a sleeping session now, so the answer comes sooner.
     Warm { id: Id },
     Say { id: Id, text: String, files: Vec<String> },
     Answer { id: Id, ask: String, reply: Reply },
     Stop { id: Id },
+    /// End one thing that Claude started, named by `Job.id`, and leave the rest to go on.
+    StopJob { id: Id, job: String },
+    /// What it may do without asking, from now on. Also while it works.
+    Mode { id: Id, mode: Mode },
     /// Everything up to the last item has been looked at.
     Seen { id: Id },
     /// Off the board. The conversation is kept.
@@ -127,11 +132,34 @@ pub struct Session {
     pub seen: usize,
     /// A few words for work it started that goes on after its turn. Ending its process ends that too.
     pub background: Option<String>,
+    /// Agents, workflows and commands in the background, the oldest first. What has ended stays until the
+    /// person writes again.
+    pub work: Vec<Job>,
     pub ask: Option<Ask>,
     pub plan: Vec<PlanStep>,
     pub files: Vec<FileNote>,
     /// Showing Claude's own screen.
     pub terminal: bool,
+    /// None until Claude has said it: its settings decide, and nobody chose anything else.
+    pub mode: Option<Mode>,
+}
+
+/// What Claude may do without asking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    /// Claude Code's own default.
+    Ask,
+    /// Changes files without asking.
+    Edits,
+    /// Looks and plans, and changes nothing.
+    Plan,
+    /// A second check by Claude decides instead of the person.
+    Auto,
+    /// Whatever would need asking is refused. The window shows it, and does not offer it.
+    Never,
+    /// Nothing is asked or checked. The window shows it, and does not offer it.
+    Unchecked,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,6 +241,52 @@ pub enum PlanState {
     Todo,
     Now,
     Done,
+}
+
+/// Something Claude started that goes on beside its own turn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Job {
+    /// The same for as long as it is shown. Within a workflow only its agents are told apart by it.
+    pub id: String,
+    pub kind: JobKind,
+    /// What it is for: "Count the words in the notes"
+    pub name: String,
+    pub state: JobState,
+    /// What it does now, or how it ended: "Reading notes.md". Empty when there is nothing to add.
+    pub line: String,
+    /// Milliseconds since 1970. 0 for what has not begun.
+    pub since: u64,
+    pub until: Option<u64>,
+    /// The parts of a workflow, in order. Those still to come have no jobs yet.
+    pub phases: Vec<Phase>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobKind {
+    /// Another Claude working for this one.
+    Agent,
+    /// Several of them, following a script.
+    Workflow,
+    Command,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobState {
+    /// Only within a workflow: it begins when there is room.
+    Waiting,
+    Running,
+    Done,
+    Failed,
+    Stopped,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Phase {
+    /// Empty when the workflow gave it none.
+    pub title: String,
+    pub jobs: Vec<Job>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

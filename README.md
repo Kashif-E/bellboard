@@ -16,6 +16,9 @@ A work tool: calm enough to read in all day, quiet until a session needs you, th
 
 - **See everyone at once.** ⌘G lays every session out in a grid. Answer from there, or enlarge one.
 - **Never hunt for the one that is stuck.** ⌘J goes to whoever is waiting. ⌘E is everything you missed, on one page.
+- **Know who else is at work.** Agents and workflows each have a line: what they do now, how long it has taken, how it
+  ended. Stop one and the others go on.
+- **Choose how much it asks.** Ask first, accept edits, plan, or auto, for each session. ⇧Tab goes through them.
 - **Say it.** ⌘R turns speech into a message, worked out on your Mac.
 - **Read what changed** line by line, and ask for a change on the spot.
 - **Close the wrong one?** Undo brings it back.
@@ -56,13 +59,14 @@ The window's tests can save what they draw; see `app/Tests/BoardTests`.
 | ⌘⏎, esc, 1 to 9 | Allow, don't allow, choose an answer |
 | ⌘R | Speak. ⌘R again puts the words in the message box to change first |
 | ⌘. | Stop Claude |
+| ⇧Tab | In the message box: the next mode |
 | ⌘D, ⇧⌘D | Open another session to the right, or below |
 | ⌘G | Grid of all sessions, sleeping ones too, and back |
 | ⇧⌘E | Show the running sessions at once, as many as can be read, and put it back |
 | ⌥⌘1 to ⌥⌘4 | One, two, three or four at once, the one in front first |
 | ⌥⌘ and an arrow, ⇧⌘[ and ⇧⌘] | Move between panes, or sessions |
 | ⇧⌘⏎, ⌥⌘W | Enlarge a pane (a double click does it too in a small one), take it out of view |
-| ⌥⌘P | Plan and changed files |
+| ⌥⌘P | What is running, the plan and the changed files |
 | ⌥⌘T | Claude's own screen, for anything Bellboard does not show, and back |
 | ⌘W, ⇧⌘T | Close a session, bring it back |
 | ⌘F | Find a session |

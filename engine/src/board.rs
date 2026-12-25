@@ -6,10 +6,10 @@
 use crate::chat::{Chat, Ending};
 use crate::claude::{self, Mark, Past};
 use crate::keys::Held;
-use crate::protocol::{Ask, Buddy, Change, Command, Event, Folder, Id, Reply, Session, State};
+use crate::protocol::{Ask, Buddy, Change, Command, Event, Folder, Id, Mode, Reply, Session, State};
 use crate::shell::{self, Heard, Launch, Request, Tell};
 use crate::store::{self, Saved};
-use crate::talk::Talk;
+use crate::talk::{self, Talk};
 use crate::term::Term;
 use crate::{Settings, ask, buddy, changes, git, host, words};
 use std::collections::{HashMap, VecDeque};
@@ -94,6 +94,10 @@ struct Row {
     /// Claude knows the conversation when we thought not, or the other way round.
     mistaken: bool,
     terminal: bool,
+    /// The mode chosen for it, the one it starts in when none was, and the one it is in.
+    chosen: Option<Mode>,
+    usual: Option<Mode>,
+    mode: Option<Mode>,
     size: (u16, u16),
     /// What Claude Code says it is doing on its own screen.
     status: State,
@@ -126,6 +130,10 @@ struct Running {
     changed: bool,
     drawn: Option<Instant>,
     looked: Option<Instant>,
+    /// The mode it said last, the choice it agreed to last, and how many it has not answered yet.
+    mode: Option<Mode>,
+    agreed: Option<Mode>,
+    modes: usize,
 }
 
 struct End {
@@ -413,6 +421,9 @@ impl Board {
             turned: false,
             mistaken: false,
             terminal: false,
+            chosen: saved.mode,
+            usual: None,
+            mode: saved.mode,
             size: (110, 36),
             status: State::Starting,
             status_line: "",
@@ -502,10 +513,12 @@ impl Board {
             unread: row.unread,
             seen: row.seen,
             background: row.chat.background(),
+            work: row.chat.work(),
             ask,
             plan: row.chat.plan().to_vec(),
             files: row.chat.files(),
             terminal: row.terminal,
+            mode: row.mode,
         }
     }
 
@@ -529,10 +542,12 @@ impl Board {
             unread: false,
             seen: 0,
             background: None,
+            work: Vec::new(),
             ask: None,
             plan: Vec::new(),
             files: Vec::new(),
             terminal: false,
+            mode: saved.mode,
         }
     }
 
@@ -555,6 +570,7 @@ impl Board {
             unread: row.unread,
             unseen: if row.read { row.chat.len().saturating_sub(row.seen) } else { row.unseen },
             waiting: row.chat.undelivered().map(String::from).collect(),
+            mode: row.chosen,
         }
     }
 
@@ -725,7 +741,7 @@ impl Board {
 
     fn obey(&mut self, command: Command) {
         match command {
-            Command::Open { id, folder, resume, copy, say } => self.open(id, &folder, resume, copy, say),
+            Command::Open { id, folder, resume, copy, say, mode } => self.open(id, &folder, resume, copy, say, mode),
             Command::Folders => {
                 self.folders_wanted = true;
                 if self.folders.is_some() {
@@ -760,6 +776,8 @@ impl Board {
             Command::Say { id, text, files } => self.with(&id, |board, at| board.say(at, &text, &files)),
             Command::Answer { id, ask, reply } => self.with(&id, |board, at| board.answer(at, &ask, reply)),
             Command::Stop { id } => self.with(&id, Self::stop),
+            Command::StopJob { id, job } => self.with(&id, |board, at| board.stop_job(at, &job)),
+            Command::Mode { id, mode } => self.with(&id, |board, at| board.change(at, mode)),
             Command::Seen { id } => self.with(&id, |board, at| {
                 board.rows[at].look_at();
                 board.save_soon();
@@ -816,7 +834,7 @@ impl Board {
 
     // Opening and closing
 
-    fn open(&mut self, id: Id, folder: &str, resume: bool, copy: bool, say: Option<String>) {
+    fn open(&mut self, id: Id, folder: &str, resume: bool, copy: bool, say: Option<String>, mode: Option<Mode>) {
         if let Some(at) = self.at(&id) {
             self.rows[at].told = None;
             self.rows[at].dirty = true;
@@ -852,6 +870,7 @@ impl Board {
             session_id: id.clone(),
             wants_copy: copy,
             touched: now(),
+            mode: mode.or(kept.as_ref().and_then(|kept| kept.mode)),
             ..kept.unwrap_or_default()
         };
         let last = self.add(saved, !resume);
@@ -1207,6 +1226,31 @@ impl Board {
         }
     }
 
+    /// Claude takes this at once, also in the middle of a turn. A sleeping one starts in it.
+    /// Its own turn, and whatever else it started, go on. That it ended is heard like any other ending.
+    fn stop_job(&mut self, at: usize, job: &str) {
+        if let Some(Running { ending: None, process: Process::Talk(talk), .. }) = self.running.get(&self.rows[at].id) {
+            talk.stop(job);
+        }
+    }
+
+    fn change(&mut self, at: usize, mode: Mode) {
+        let row = &mut self.rows[at];
+        let id = row.id.clone();
+        if row.terminal {
+            return self.trouble(Some(&id), "On Claude’s own screen, press Shift and Tab there to change its mode.");
+        }
+        (row.chosen, row.mode) = (Some(mode), Some(mode));
+        if let Some(running @ Running { ending: None, .. }) = self.running.get_mut(&id)
+            && let Process::Talk(talk) = &running.process
+        {
+            talk.change(mode);
+            running.modes += 1;
+            running.quiet = Instant::now();
+        }
+        self.save_soon();
+    }
+
     fn switch(&mut self, at: usize, on: bool, columns: u16, lines: u16) {
         let id = self.rows[at].id.clone();
         self.rows[at].size = (columns, lines);
@@ -1296,6 +1340,9 @@ impl Board {
         let known = claude::transcript(&self.settings.config, &row.folder, &row.id).is_some();
         let flag = if known != row.mistaken { "--resume" } else { "--session-id" };
         let mut args = self.settings.args.clone();
+        if let Some(mode) = row.chosen.filter(|_| row.want == Want::Screen) {
+            args.extend(["--permission-mode".into(), talk::name(mode).into()]);
+        }
         args.extend([flag.into(), row.id.clone()]);
         let launch = Launch {
             shell: self.settings.shell.clone(),
@@ -1307,6 +1354,10 @@ impl Board {
             Process::Screen(Term::start(&launch, row.size.0, row.size.1, self.dark, tell)?)
         } else {
             let talk = Talk::start(launch, tell)?;
+            // Before anything is said, so that nothing happens in another mode.
+            if let Some(mode) = row.chosen {
+                talk.change(mode);
+            }
             row.chat.deliver().iter().for_each(|text| talk.say(text));
             Process::Talk(talk)
         };
@@ -1314,6 +1365,9 @@ impl Board {
         let time = Instant::now();
         let running = Running {
             run,
+            modes: usize::from(row.chosen.is_some() && matches!(process, Process::Talk(_))),
+            mode: None,
+            agreed: None,
             process,
             ready: false,
             started: time,
@@ -1380,14 +1434,44 @@ impl Board {
         let row = &mut self.rows[at];
         running.quiet = Instant::now();
         match heard {
-            Heard::Ready => {
+            Heard::Ready(mode) => {
                 running.ready = true;
+                (running.mode, row.usual) = (mode, mode);
+                row.follow(running);
                 row.mistaken = false;
                 row.dirty = true;
             }
+            Heard::Mode(answer) => {
+                running.modes = running.modes.saturating_sub(1);
+                let refused = answer.as_ref().err().cloned();
+                if let Ok(mode) = answer {
+                    (running.mode, running.agreed) = (mode, mode);
+                } else if running.modes == 0 {
+                    row.chosen = running.agreed;
+                }
+                row.follow(running);
+                if let Some(why) = refused {
+                    self.trouble(Some(&id), &format!("Claude cannot change to that mode here. It says: {why}"));
+                }
+            }
+            Heard::NotStopped(why) => {
+                self.trouble(Some(&id), &format!("Claude could not stop that. It says: {why}"));
+            }
             Heard::Line(line) => {
+                if line["type"] == "system" && line["permissionMode"].is_string() {
+                    let mode = talk::mode(&line["permissionMode"]);
+                    // Its plan was agreed to, and it goes on as it was before.
+                    let planned = running.mode == Some(Mode::Plan) && matches!(row.chosen, None | Some(Mode::Plan));
+                    if running.modes == 0 && planned && mode != Some(Mode::Plan) {
+                        row.chosen = mode.filter(|_| mode != row.usual);
+                        running.agreed = row.chosen;
+                    }
+                    running.mode = mode;
+                    row.follow(running);
+                }
                 let turns = row.chat.turns();
                 row.chat.hear(&line);
+                row.chat.stamp(now());
                 row.dirty = true;
                 if line["type"] == "assistant" {
                     row.touched = now();
@@ -1432,6 +1516,8 @@ impl Board {
         let Some(at) = self.at(id) else { return };
         let row = &mut self.rows[at];
         row.dirty = true;
+        // What was allowed only until it sleeps is over.
+        row.mode = row.chosen.or(row.usual);
         match &running.process {
             Process::Screen(term) => {
                 if running.ending.is_none() {
@@ -1474,6 +1560,7 @@ impl Board {
                         self.fail(at, &words::ended(code, words));
                     }
                 }
+                self.rows[at].chat.stamp(now());
                 self.rows[at].mark = self.mark(at);
                 self.give_back(at);
                 self.drive(id);
@@ -1507,6 +1594,14 @@ impl Row {
 
     fn gist(&self) -> String {
         Some(self.chat.gist()).filter(|gist| self.read && !gist.is_empty()).unwrap_or_else(|| self.kept.1.clone())
+    }
+
+    /// It is in the mode it says, unless it has not heard the latest choice yet.
+    fn follow(&mut self, running: &Running) {
+        if running.modes == 0 {
+            self.mode = running.mode;
+            self.dirty = true;
+        }
     }
 
     fn look_at(&mut self) {

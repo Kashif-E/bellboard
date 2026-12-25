@@ -4,9 +4,10 @@
 //! same code reads the live stream and the transcript, because both hold the same messages.
 
 use crate::changes::{self, Before, Edited};
-use crate::protocol::{FileNote, Item, PlanState, PlanStep};
+use crate::protocol::{FileNote, Item, Job, JobState, PlanState, PlanStep};
 use crate::steps::{self, Call, End, Group, Kind};
 use crate::words;
+use crate::work::{self, Over, Task, Work};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -39,16 +40,6 @@ struct Waiting {
 
 /// What never reached Claude, for the message box: the words, and the files that went with them.
 pub type Unsent = (String, Vec<String>);
-
-/// Something Claude started that has not ended.
-#[derive(Debug, Clone)]
-struct Task {
-    id: String,
-    /// The tool call it came from.
-    call: String,
-    /// What Claude Code calls it.
-    about: String,
-}
 
 #[derive(Debug, Clone, Default)]
 struct Turn {
@@ -106,8 +97,7 @@ pub struct Chat {
     /// Task numbers, side by side with `plan`, when it was made with `TaskCreate`.
     tasks: Vec<String>,
     edited: Vec<Edited>,
-    /// Commands and helpers that Claude started and that have not ended, the oldest first.
-    running: Vec<Task>,
+    work: Work,
 }
 
 impl Chat {
@@ -122,7 +112,9 @@ impl Chat {
         }
         chat.settle();
         chat.turn.open = false;
-        chat.running.clear();
+        // What it left running ended with its process.
+        chat.end_calls(End::Background);
+        chat.work = Work::default();
         chat
     }
 
@@ -162,27 +154,58 @@ impl Chat {
 
     /// Something it started goes on although the turn is over.
     pub fn runs_something(&self) -> bool {
-        !self.running.is_empty()
+        self.work.any()
     }
 
     /// A few words for that, or None while everything it started belongs to the turn.
     pub fn background(&self) -> Option<String> {
-        let mut going = self.running.iter().filter_map(|task| {
-            let call = match self.places.get(&task.call) {
-                Some(Place::Step { item, group, call }) => {
-                    self.groups.get(item).and_then(|groups| groups.get(*group)?.calls.get(*call))
-                }
-                _ => None,
-            };
-            let waited_for = self.turn.open && call.is_none_or(|call| call.end != End::Background);
-            (!waited_for).then(|| call.and_then(Call::errand).unwrap_or_else(|| words::capital(&task.about)))
-        });
-        let first = going.next()?;
-        let first = if first.is_empty() { "Work in the background".into() } else { words::cut(&first, 80) };
+        let going = |(task, job): &(&Task, &Job)| job.state == JobState::Running && (task.beside || !self.turn.open);
+        let mut going = self.work.shown().filter(going);
+        let first = going.next().map(|(task, _)| self.errand(task))?;
         Some(match going.count() {
             0 => first,
             more => format!("{first} and {more} more"),
         })
+    }
+
+    fn call_at(&self, id: &str) -> Option<&Call> {
+        let Some(Place::Step { item, group, call }) = self.places.get(id) else { return None };
+        self.groups.get(item)?.get(*group)?.calls.get(*call)
+    }
+
+    /// What it was started for, in Claude's words where there are any.
+    fn errand(&self, task: &Task) -> String {
+        let words = self.call_at(&task.call).and_then(Call::errand).unwrap_or_else(|| words::capital(&task.about));
+        if words.is_empty() { "Work in the background".into() } else { words::cut(&words, 80) }
+    }
+
+    /// Agents, workflows and commands in the background, with what has ended since the person last wrote.
+    pub fn work(&self) -> Vec<Job> {
+        self.work.shown().map(|(task, job)| Job { name: self.errand(task), ..job.clone() }).collect()
+    }
+
+    pub fn stamp(&mut self, now: u64) {
+        self.work.stamp(now);
+    }
+
+    /// Something in the background is over: its step says so too.
+    fn over(&mut self, Over { call, state, report }: Over) {
+        let end = match state {
+            JobState::Failed => End::Failed,
+            JobState::Stopped => End::Stopped,
+            _ => End::Fine,
+        };
+        let waited_for = |call: &Call| call.end != End::Background;
+        if self.call_at(&call).is_none_or(waited_for) {
+            return;
+        }
+        self.finish(&call, |call| {
+            call.end = end;
+            // What a workflow gives back is data for Claude.
+            if !report.is_empty() && matches!(call.tool.as_str(), "Agent" | "Task") {
+                call.lines = tail(&report);
+            }
+        });
     }
 
     /// What Claude has not taken up yet.
@@ -315,12 +338,16 @@ impl Chat {
     /// The process is gone or the turn is over: nothing is being written or run any more.
     pub fn settle(&mut self) {
         self.quiet_live();
+        self.end_calls(End::Running);
+    }
+
+    fn end_calls(&mut self, which: End) {
         let open: Vec<usize> = self.groups.keys().copied().collect();
         for item in open {
             let Some(groups) = self.groups.get_mut(&item) else { continue };
             let mut any = false;
             for call in groups.iter_mut().flat_map(|group| &mut group.calls) {
-                if call.end == End::Running {
+                if call.end == which {
                     call.end = End::Stopped;
                     any = true;
                 }
@@ -335,7 +362,7 @@ impl Chat {
     /// back for it: then the reason is only worth reading until that is sent again.
     pub fn fail(&mut self, reason: &str, unsent: bool) {
         self.settle();
-        self.running.clear();
+        self.let_go();
         self.turn.open = false;
         self.turn.problem = Some(reason.into());
         if unsent {
@@ -343,6 +370,13 @@ impl Chat {
             self.touch(self.items.len());
         } else {
             self.push(Item::Problem { text: reason.into() });
+        }
+    }
+
+    /// Whatever it had started went with the process.
+    fn let_go(&mut self) {
+        for call in self.work.cut_off() {
+            self.over(Over { call, state: JobState::Stopped, report: String::new() });
         }
     }
 
@@ -355,7 +389,7 @@ impl Chat {
     /// The process ended as asked.
     pub fn end(&mut self) {
         self.settle();
-        self.running.clear();
+        self.let_go();
         self.turn.open = false;
     }
 
@@ -654,7 +688,14 @@ impl Chat {
             _ => End::Failed,
         };
         if end != End::Background {
-            self.running.retain(|task| task.call != id);
+            let state = match end {
+                End::Fine => JobState::Done,
+                End::Failed => JobState::Failed,
+                _ => JobState::Stopped,
+            };
+            self.work.returned(&id, state);
+        } else {
+            self.work.beside(&id);
         }
         match self.places.get(&id).cloned() {
             Some(Place::Step { item, group, call: at }) => {
@@ -714,7 +755,11 @@ impl Chat {
                 self.turn.command_failed = end == End::Failed;
                 call.lines = tail(text);
             }
-            Some(Kind::Helper) if end == End::Fine => call.lines = tail(text),
+            // Its report without what Claude Code writes around it for Claude. One that goes on has none yet.
+            Some(Kind::Helper) if end == End::Fine => {
+                let report = text_of(&more["content"]);
+                call.lines = tail(if report.is_empty() { text } else { &report });
+            }
             Some(Kind::Read) if end == End::Fine => {
                 call.found =
                     more["numFiles"].as_u64().filter(|n| *n > 0).or(more["numMatches"].as_u64()).map(|n| n as usize);
@@ -780,6 +825,9 @@ impl Chat {
         }
         // Messages from other sessions and from tasks that ended say where they came from.
         let machine = line["origin"]["kind"].as_str().is_some_and(|kind| kind != "human");
+        if machine && let Some(over) = work::notice(&text) {
+            self.over(over);
+        }
         // What was written here is the person's, whatever it looks like.
         if line["isReplay"] == true && self.echoed(&text) {
             return;
@@ -828,6 +876,7 @@ impl Chat {
         let shown = echo && matches!(self.items.last(), Some(last) if *last == you(&words));
         if !any && !shown {
             self.push(you(&words));
+            self.work.tidy();
             self.turn = Turn { open: true, ..Turn::default() };
         }
     }
@@ -837,6 +886,7 @@ impl Chat {
         let taken = self.waiting.remove(at);
         self.push(you(&taken.sent));
         if taken.answers.is_none() {
+            self.work.tidy();
             self.turn = Turn { open: true, ..Turn::default() };
             self.doing = "Reading your message".into();
         }
@@ -847,6 +897,12 @@ impl Chat {
         let plain = attachment["commandMode"].as_str().is_none_or(|mode| mode == "prompt");
         let human = attachment["origin"]["kind"].as_str().is_none_or(|kind| kind == "human");
         let queued = attachment["type"] == "queued_command" && attachment["isMeta"] != true;
+        if queued
+            && !(plain && human)
+            && let Some(over) = work::notice(&text_of(&attachment["prompt"]))
+        {
+            self.over(over);
+        }
         if queued
             && plain
             && human
@@ -859,17 +915,19 @@ impl Chat {
     // The rest
 
     fn system(&mut self, line: &Value) {
-        let task = line["task_id"].as_str().unwrap_or_default();
         match line["subtype"].as_str().unwrap_or_default() {
             "compact_boundary" => self.note("Earlier messages were summed up"),
             "status" if line["status"] == "compacting" => self.doing = "Summing up earlier messages".into(),
             "task_started" => {
-                let text = |key: &str| line[key].as_str().unwrap_or_default().to_string();
-                self.running.retain(|other| other.id != task);
-                self.running.push(Task { id: task.into(), call: text("tool_use_id"), about: text("description") });
+                let call = line["tool_use_id"].as_str().unwrap_or_default();
+                self.work.start(line, self.places.contains_key(call));
             }
-            "task_notification" => {
-                self.running.retain(|other| other.id != task);
+            "task_progress" => self.work.go_on(line),
+            change @ ("task_updated" | "task_notification") => {
+                let over = if change == "task_updated" { self.work.change(line) } else { self.work.end(line) };
+                if let Some(over) = over {
+                    self.over(over);
+                }
             }
             _ => {}
         }
@@ -901,6 +959,8 @@ impl Chat {
 
 fn in_background(more: &Value) -> bool {
     more["backgroundTaskId"].is_string() || more["isAsync"] == true || more["status"] == "async_launched"
+        // What it watches for goes on being watched.
+        || more["persistent"].is_boolean()
 }
 
 /// The last lines a command wrote, without what Claude Code adds for Claude.

@@ -109,6 +109,7 @@ for my $number (1 .. 99) {
 @script = ('hear', 'reply Hello.') x 20 unless @script;
 
 my (%ids, @calls);
+my $mode = -e '.plans' ? 'plan' : 'default';
 sub emit {
     my ($line) = @_;
     print $json->encode($line) . "\n";
@@ -126,7 +127,23 @@ sub hear {
         # The real one answers this at once, before anyone has said anything.
         if ((($heard->{request} // {})->{subtype} // '') eq 'initialize') {
             print $json->encode({type => 'control_response',
-                response => {subtype => 'success', request_id => $heard->{request_id}, response => {commands => []}}}) . "\n";
+                response => {subtype => 'success', request_id => $heard->{request_id}, response => {commands => [], current_permission_mode => $mode}}}) . "\n";
+            next;
+        }
+        if ((($heard->{request} // {})->{subtype} // '') eq 'set_permission_mode') {
+            my $wanted = $heard->{request}{mode};
+            my %answer = (subtype => 'success', response => {mode => $wanted});
+            %answer = (subtype => 'error', error => "No $wanted today") if -e "$cwd/.no-$wanted";
+            print $json->encode({type => 'control_response', response => {%answer, request_id => $heard->{request_id}}}) . "\n";
+            next if $answer{error} || $wanted eq $mode;
+            $mode = $wanted;
+            print $json->encode({type => 'system', subtype => 'status', status => undef, permissionMode => $mode}) . "\n";
+            next;
+        }
+        if ((($heard->{request} // {})->{subtype} // '') eq 'stop_task') {
+            my %answer = -e "$cwd/.no-stop" ? (subtype => 'error', error => 'Not that one') : (subtype => 'success', response => {});
+            print $json->encode({type => 'system', subtype => 'task_notification', task_id => $heard->{request}{task_id}, status => 'stopped', summary => ''}) . "\n" unless $answer{error};
+            print $json->encode({type => 'control_response', response => {%answer, request_id => $heard->{request_id}}}) . "\n";
             next;
         }
         return $heard;

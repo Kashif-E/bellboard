@@ -140,8 +140,10 @@ struct StartPage: View {
             HStack(alignment: .bottom, spacing: 10) {
                 BuddyView(next, .rest, size: 3)
                 Text(start.note).font(.small).foregroundStyle(.soft).padding(.bottom, 12)
+                Spacer(minLength: 0)
+                ModeMenu(mode: start.mode, usual: true) { model.choose($0) }.padding(.bottom, 4)
             }
-            .padding(.leading, 16)
+            .padding(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 6))
             HStack(alignment: .bottom, spacing: 6) {
                 Field(text: start.task, prompt: "What should Claude do?", wantsKeys: start.wantsTask, write: { start.task = $0 }, enter: { model.begin() })
                 Button(start.task.trimmed.isEmpty ? "Open" : "Start") { model.begin() }.buttonStyle(Pill(strong: true, height: 44, inset: 20))

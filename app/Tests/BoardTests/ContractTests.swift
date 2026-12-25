@@ -21,6 +21,9 @@ struct ContractTests {
         #expect(ask.always == "Always allow commands that start with `npm run migrate`")
         guard case .session(let second) = events[2] else { Issue.record("no second session"); return }
         #expect(first.background == nil && second.background == "Run every test")
+        #expect(first.work.isEmpty && second.work.map(\.kind) == [.agent, .workflow, .command] && second.going.map(\.id) == ["w1"])
+        #expect(second.work[1].phases.map(\.stage) == [.now, .ahead] && second.work[1].phases[0].jobs.map(\.state) == [.failed, .waiting])
+        #expect(closed.first?.mode == nil && first.mode == .ask && second.mode == .edits)
         #expect(events[6] == .back(id: "a", text: "Yes, do it", files: ["/work/a b.png"]))
         #expect(events[7] == .busy)
         #expect(first.plan.map(\.state) == [.done, .now, .todo])
@@ -34,12 +37,12 @@ struct ContractTests {
     @Test func everyCommandIsWrittenAsAgreed() throws {
         let a = "a", r = "r1", tide = "/work/tide-tables"
         let commands: [Command] = [
-            .open(id: "4a0338c7-163d-4e4f-9aed-bad002a5899a", folder: tide, resume: false, copy: false, say: "Round the tide times"),
+            .open(id: "4a0338c7-163d-4e4f-9aed-bad002a5899a", folder: tide, resume: false, copy: false, say: "Round the tide times", mode: .plan),
             .open(id: "4a0338c7-163d-4e4f-9aed-bad002a5899b", folder: tide, resume: true, copy: true, say: nil),
             .warm(id: a), .say(id: a, text: "Yes, do it", files: ["/work/a b.png"]),
             .answer(id: a, ask: r, reply: .allow), .answer(id: a, ask: r, reply: .always), .answer(id: a, ask: r, reply: .deny(words: nil)),
             .answer(id: a, ask: r, reply: .deny(words: "Use staging")), .answer(id: a, ask: r, reply: .choose(answers: [["Blue"], ["One", "Two"]])),
-            .answer(id: a, ask: r, reply: .said(words: "Neither")), .stop(id: a), .seen(id: a), .close(id: a), .order(ids: ["b", a]), .folders,
+            .answer(id: a, ask: r, reply: .said(words: "Neither")), .stop(id: a), .stopJob(id: a, job: "w1"), .mode(id: a, mode: .auto), .seen(id: a), .close(id: a), .order(ids: ["b", a]), .folders,
             .changes(id: a), .terminal(id: a, on: true, dark: false, columns: 110, lines: 36), .resize(id: a, columns: 90, lines: 30),
             .type(id: a, text: "hé", paste: false), .key(id: a, key: "enter", shift: true, control: false, option: false, command: false),
             .mouse(id: a, act: .press, column: 3, line: 4, clicks: 2, shift: false, option: false, control: false),

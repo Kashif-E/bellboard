@@ -185,7 +185,7 @@ extension Talk {
         if session.terminal { return ("On Claude’s own screen", "") }
         if let refused { return (refused, "") }
         return switch session.state {
-        case .working: (status(at: now), "")
+        case .working: (status(at: now), session.going.told ?? "")
         case .failed: (session.flag.prefix(1).uppercased() + session.flag.dropFirst(), gist)
         case .ready: (gist.isEmpty ? "Ready when you are" : gist, session.background.map { "“\($0)” is still running" } ?? "")
         case .asleep, .starting, .asking, .stopped: (gist, "")

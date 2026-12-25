@@ -152,7 +152,7 @@ private struct SessionRow: View {
                         }
                         .frame(height: 21)
                         HStack(spacing: 8) {
-                            Text(talk.ask == nil && session.ask != nil ? "Carrying on" : session.short)
+                            Text(talk.ask == nil && session.ask != nil ? "Carrying on" : session.state == .ready ? session.going.told ?? session.short : session.short)
                                 .font(.small).foregroundStyle(failed ? Color.bad : ask != nil ? .due : .soft)
                                 .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                             if let dot { Dot(color: dot.0, name: dot.1) }

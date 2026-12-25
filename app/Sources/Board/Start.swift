@@ -20,6 +20,8 @@ final class Start {
     var typing = false
     var path = ""
     var task = ""
+    /// What Claude may do there without asking. Nil leaves that to its settings.
+    var mode: Mode?
     var wantsPath = 0
     var wantsTask = 0
 
@@ -27,7 +29,7 @@ final class Start {
     static let few = 5
 
     func begin() {
-        (typing, path) = (false, "")
+        (typing, path, mode) = (false, "", nil)
         picked = folders.first?.path
         wantsTask += 1
     }

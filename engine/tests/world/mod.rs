@@ -132,7 +132,14 @@ impl World {
     pub fn open(&self, folder: &Path, say: Option<&str>) -> String {
         let id = uuid::Uuid::new_v4().to_string();
         let folder = folder.to_string_lossy().into_owned();
-        self.send(Command::Open { id: id.clone(), folder, resume: false, copy: false, say: say.map(String::from) });
+        self.send(Command::Open {
+            id: id.clone(),
+            folder,
+            resume: false,
+            copy: false,
+            say: say.map(String::from),
+            mode: None,
+        });
         id
     }
 

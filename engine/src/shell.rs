@@ -1,6 +1,6 @@
 //! Starting Claude the way the person would, and making sure that nothing of it is left behind.
 
-use crate::protocol::Ask;
+use crate::protocol::{Ask, Mode};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -8,8 +8,12 @@ use std::time::Duration;
 
 /// What a session's process tells the board, from threads of its own.
 pub enum Heard {
-    /// It is ready to be spoken to.
-    Ready,
+    /// It is ready to be spoken to, and starts in this mode.
+    Ready(Option<Mode>),
+    /// It is in the mode that was asked for, or says why not.
+    Mode(Result<Option<Mode>, String>),
+    /// It could not stop one of the things it started, and says why.
+    NotStopped(String),
     Line(Value),
     Asked(Box<Request>),
     /// Claude does not need the answer to this request any more.

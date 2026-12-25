@@ -373,7 +373,7 @@ struct StartingTests {
         return rig
     }
 
-    private func opened(_ rig: Rig) -> [SessionID] { rig.sent.compactMap { if case .open(let id, _, _, _, _) = $0 { id } else { nil } } }
+    private func opened(_ rig: Rig) -> [SessionID] { rig.sent.compactMap { if case .open(let id, _, _, _, _, _) = $0 { id } else { nil } } }
 
     @Test func aRefusedFolderLeavesTheTaskAlone() {
         let rig = rig()
@@ -468,7 +468,7 @@ struct BackgroundTests {
     }
 
     @Test func itsBuddySaysSo() {
-        #expect(rig().talk("a").status(at: .now) == "Ready when you are. “Run every test” is still running")
+        #expect(rig().talk("a").status(at: .now) == "Ready when you are", "the list beside it says what still runs")
     }
 }
 
@@ -748,7 +748,7 @@ struct BoardTests {
         rig.model.hear(.folders([Folder(path: "/w/new", name: "new", used: 1, open: false, git: true, earlier: [])]))
         rig.clear()
         rig.model.begin()
-        guard case .open(let id, "/w/new", false, false, nil) = rig.sent.first else { Issue.record("nothing opened"); return }
+        guard case .open(let id, "/w/new", false, false, nil, _) = rig.sent.first else { Issue.record("nothing opened"); return }
         rig.model.hear(.session(.plain(id, .starting)))
         #expect(rig.model.page == .sessions)
         #expect(rig.model.visible.count == 4)
@@ -1315,7 +1315,7 @@ struct GridTests {
         rig.model.hear(.folders([Folder(path: "/w/new", name: "new", used: 1, open: false, git: true, earlier: [])]))
         rig.clear()
         rig.model.begin()
-        guard case .open(let id, _, _, _, _)? = rig.sent.first else { Issue.record("nothing opened"); return }
+        guard case .open(let id, _, _, _, _, _)? = rig.sent.first else { Issue.record("nothing opened"); return }
         rig.model.hear(.session(.plain(id, .starting)))
         #expect(rig.model.visible == [id, "other", "s0", "s1", "s3"] && rig.model.front == id)
         rig.model.perform(.grid)

@@ -68,6 +68,20 @@ ready, no start, open elsewhere, folder refused, app quit) goes back into the me
 Work Claude started that outlives its turn is named in `background`; closing, quitting and Claude's own screen end it, so the window asks first.
 When a transcript changed since it was read (someone went on in Terminal), it is read again before the session starts or comes into view.
 When Claude deleted it, title and summary stay and a note says that writing starts a new conversation. New sessions stand first.
+
+**Modes.** What Claude may do without asking is `Session.mode`: None until Claude has said it (its `initialize` answer), because its
+own settings decide until someone chooses. A choice is sent with `set_permission_mode`, also while it works, and again before the
+first message of every later start. What is shown is always what Claude answered: when it refuses, the last agreed mode comes back and
+its reason is told. After an agreed plan Claude goes back to the mode before, says so in a `status` line, and that holds after
+sleep too. Never asking (`dontAsk`) and no checks (`bypassPermissions`) are shown when someone's settings start with them, and not offered.
+
+**Work beside the turn** (`work.rs`, pure as well). `Session.work` lists agents, workflows and commands in the background, from the `system`
+lines `task_started`, `task_progress`, `task_updated` and `task_notification`. A workflow's phases and agents come in `workflow_progress`,
+which some lines leave out: then the last one holds. Not listed: a command Claude waits for (it is a step), what an agent runs while
+that agent runs, and what Claude Code marks `ambient`. What has ended stays until Claude takes up the person's next message. `stop_job` sends
+`stop_task` for one of them. A step that said "In the background" says how it ended; in a transcript that is in a `<task-notification>`, and one
+without an end was stopped with its process. An agent with `waiting_on_agents` is not over. One that was written to again goes on after that call has returned.
+
 - A step says "Edit x" until the edit is done. One that was stopped or refused has the icon `halted`.
 - `always` is the whole phrase on the button and says exactly what is covered and for how long. The window adds nothing.
 - `state` and `line`: see `protocol.rs`. Say only what is known: "Last command failed", never "2 tests failed".
@@ -112,6 +126,9 @@ the C edge, log, send `trouble`.
 - A pane under 300 either way is small (`GlancePane.swift`): who it is, how it is, and the last thing that matters. It does not count
   as read, and what is typed at it enlarges it when it has no box. It offers Allow only when everything that would be allowed is
   there to read. Otherwise it says Answer, and Answer, ⌘⏎, the digits and Escape enlarge it.
+- The mode and what is at work stand in quiet words at the right of the buddy, and open a menu and a list (`Modes.swift`, `Work.swift`). The
+  list is also at the top of the side panel. Every agent has a buddy of its own, never the session's. The running phase of a
+  workflow is open and the others are closed, until someone turns one.
 - A question never outgrows its pane. When there is too little room its text scrolls and the buttons stay in view. An answer taken
   back is no longer marked as chosen, and a session closed while enlarged comes back enlarged.
 - Voice: port `ear/ear.swift` to an actor inside the app (`Ear.swift`); no helper process. Same engines, same downloads, same

@@ -32,6 +32,13 @@ struct BoardMenus: Commands {
             Divider()
             item("Talk", .talk, "r")
             item("Stop Claude", .stop, ".")
+            Menu("Mode") {
+                if model.canBeUsual { Toggle(Mode.usual, isOn: Binding(get: { model.mode == nil }, set: { _ in model.choose(nil) })) }
+                ForEach(Mode.offered, id: \.self) { mode in
+                    Toggle(mode.name, isOn: Binding(get: { model.mode == mode }, set: { _ in model.choose(mode) }))
+                }
+            }
+            .disabled(!model.hasMode)
             Divider()
             item("Next Session", .nextSession, "]", [.command, .shift])
             item("Previous Session", .previousSession, "[", [.command, .shift])

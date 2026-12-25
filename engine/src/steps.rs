@@ -24,8 +24,8 @@ pub fn kind(tool: &str) -> Option<Kind> {
         "Read" | "Grep" | "Glob" | "LSP" | "LS" | "NotebookRead" => Kind::Read,
         "Edit" | "Write" | "MultiEdit" | "NotebookEdit" => Kind::Edit,
         "WebFetch" | "WebSearch" | "web_search" | "web_fetch" => Kind::Web,
-        "Bash" | "PowerShell" => Kind::Run,
-        "Task" | "Agent" => Kind::Helper,
+        "Bash" | "PowerShell" | "Monitor" => Kind::Run,
+        "Task" | "Agent" | "Workflow" => Kind::Helper,
         "AskUserQuestion" => Kind::Asked,
         _ => Kind::Other,
     })
@@ -65,6 +65,29 @@ fn text(input: &Value, key: &str) -> String {
     input[key].as_str().unwrap_or_default().to_string()
 }
 
+/// What a workflow is for, from the first lines of its script, or the name it is saved under.
+fn workflow(input: &Value) -> String {
+    let script = input["script"].as_str().unwrap_or_default();
+    let said = |key: &str| {
+        let rest = script.split_once("meta")?.1.split_once(key)?.1.trim_start().strip_prefix(':')?.trim_start();
+        let quote = rest.chars().next().filter(|c| "'\"`".contains(*c))?;
+        let mut words = String::new();
+        let mut chars = rest[1..].chars();
+        loop {
+            match chars.next()? {
+                '\\' => words.extend(chars.next()),
+                c if c == quote => return Some(words),
+                c => words.push(c),
+            }
+        }
+    };
+    let saved = || {
+        let own = input["name"].as_str().or(input["scriptPath"].as_str().map(name))?;
+        Some(words::tool_name(own.trim_end_matches(".js")))
+    };
+    said("description").or_else(|| said("name")).or_else(saved).unwrap_or_default()
+}
+
 impl Call {
     pub fn new(tool: &str, input: &Value) -> Self {
         let subject = match tool {
@@ -73,7 +96,7 @@ impl Call {
             "Grep" | "Glob" => text(input, "pattern"),
             "WebFetch" | "web_fetch" => text(input, "url"),
             "WebSearch" | "web_search" => text(input, "query"),
-            "Bash" | "PowerShell" => text(input, "command"),
+            "Bash" | "PowerShell" | "Monitor" => text(input, "command"),
             "Skill" => text(input, "skill"),
             "AskUserQuestion" => {
                 let asked = input["questions"].as_array().map(Vec::as_slice).unwrap_or_default();
@@ -85,7 +108,7 @@ impl Call {
         Self {
             tool: tool.into(),
             subject,
-            purpose: text(input, "description"),
+            purpose: if tool == "Workflow" { workflow(input) } else { text(input, "description") },
             lines: Vec::new(),
             found: None,
             created: false,
@@ -116,6 +139,7 @@ impl Call {
     /// What Claude is doing while this runs.
     pub fn doing(&self) -> String {
         let line = match kind(&self.tool) {
+            Some(Kind::Read) if self.reads_a_file() && self.subject.is_empty() => "Reading a file".into(),
             Some(Kind::Read) if self.reads_a_file() => format!("Reading {}", name(&self.subject)),
             Some(Kind::Read) => "Searching the files".into(),
             Some(Kind::Edit) if self.subject.is_empty() => "Editing a file".into(),
@@ -124,6 +148,7 @@ impl Call {
             Some(Kind::Web) => "Searching the web".into(),
             Some(Kind::Asked) => "Asking you".into(),
             Some(Kind::Run) if self.purpose.is_empty() => "Running a command".into(),
+            Some(Kind::Helper) if self.purpose.is_empty() => "Asking a helper".into(),
             Some(Kind::Run | Kind::Helper) => words::doing(&self.purpose),
             Some(Kind::Other) if self.tool == "Skill" => format!("Using {}", self.subject),
             Some(Kind::Other) => words::doing(&words::tool_name(&self.tool)),
@@ -267,6 +292,7 @@ impl Group {
                 let label = match (first.purpose.is_empty(), self.kind) {
                     (false, _) => words::capital(&first.purpose),
                     (true, Kind::Run) => "Run a command".into(),
+                    _ if first.tool == "Workflow" => "Run a workflow".into(),
                     _ => "Ask a helper".into(),
                 };
                 let mut lines: Vec<String> = match self.kind {

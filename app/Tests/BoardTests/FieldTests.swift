@@ -21,9 +21,9 @@ struct FieldTests {
     }
 
     /// Presses a key the way the window hears it: the board first, then whoever has the keyboard. True when the board took it.
-    @discardableResult private func press(_ letter: String, _ code: UInt16 = 0, at time: TimeInterval = 100, in stage: Stage) throws -> Bool {
+    @discardableResult private func press(_ letter: String, _ code: UInt16 = 0, held: NSEvent.ModifierFlags = [], at time: TimeInterval = 100, in stage: Stage) throws -> Bool {
         let event = try #require(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: time, windowNumber: stage.window.windowNumber, context: nil, characters: letter,
+            with: .keyDown, location: .zero, modifierFlags: held, timestamp: time, windowNumber: stage.window.windowNumber, context: nil, characters: letter,
             charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code))
         try #require(event.window === stage.window)
         if try #require(stage.find(Doorkeeper.Keeper.self).first).meet(event) { return true }
@@ -52,6 +52,19 @@ struct FieldTests {
             await stage.settle(0.5)
             #expect(searching())
         }
+    }
+
+    @Test func shiftAndTabInTheBoxChangeTheMode() async throws {
+        let (rig, stage, box) = try await open()
+        let modes = { rig.said.filter { if case .mode = $0 { true } else { false } } }
+        stage.window.makeFirstResponder(box)
+        #expect(try press("\u{19}", 48, held: .shift, in: stage))
+        #expect(modes() == [.mode(id: "a", mode: .edits)])
+        // Tab alone goes on to the next control, and outside the box both do.
+        #expect(try !press("\t", 48, in: stage))
+        stage.window.makeFirstResponder(nil)
+        #expect(try !press("\u{19}", 48, held: .shift, in: stage))
+        #expect(modes().count == 1)
     }
 
     @Test func lettersGoToTheQuestionInFront() async throws {

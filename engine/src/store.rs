@@ -2,6 +2,7 @@
 //! whatever the window wants kept. The old app's file, `state.json`, is read once and never written, so
 //! the two apps cannot harm each other.
 
+use crate::protocol::Mode;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -48,6 +49,9 @@ pub struct Saved {
     /// Written, but the app was closed before Claude could take it up.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting: Vec<String>,
+    /// Chosen for this session. Otherwise Claude Code's settings decide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
 }
 
 fn is_false(value: &bool) -> bool {

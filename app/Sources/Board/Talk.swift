@@ -38,6 +38,8 @@ final class Talk: Identifiable {
         get { Unsent(words: draft, files: files) }
         set { (draft, files) = (newValue.words, newValue.files) }
     }
+    /// Agents and other work that was told to stop and has not stopped yet.
+    var stopping: Set<String> = []
     /// Goes up when the message box should take the keyboard.
     var wantsKeys = 0
 
@@ -200,7 +202,8 @@ final class Talk: Identifiable {
         return switch session.state {
         case .working, .starting: .work
         case .asleep: .sleep
-        case .ready where pleased: .cheer
+        // Not while its helpers are still at it.
+        case .ready where pleased && session.going.isEmpty: .cheer
         default: .rest
         }
     }
@@ -224,7 +227,7 @@ final class Talk: Identifiable {
         case .asleep: "Asleep. Write to wake it"
         case .starting: "Starting"
         case .working: [session.short, Date(engine: session.since).soFar(at: now)].compactMap(\.self).joined(separator: ", ")
-        case .ready: session.background.map { "Ready when you are. “\($0)” is still running" } ?? "Ready when you are"
+        case .ready: "Ready when you are"
         case .asking: "Carrying on with your answer"
         case .stopped, .failed: session.short
         }
