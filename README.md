@@ -1,15 +1,41 @@
-# Bellboard
+<p align="center"><img src="assets/icon.png" width="112" alt=""></p>
 
-Every Claude Code session in one window, and a pixel buddy for each.
+<h1 align="center">Bellboard</h1>
+
+<p align="center">Every Claude Code session in one window, and a pixel buddy for each.</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="docs/film.webp" width="880" alt="Bellboard through a day: eight sessions in a grid, one dragged beside another, one spoken to, and everyone asleep at night"></a>
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><b>Download for Mac</b></a> &nbsp; <a href="../../releases/latest/download/Bellboard-film.mp4">Watch the whole film, with sound (1:45, 69 MB)</a>
+</p>
 
 A work tool: calm enough to read in all day, quiet until a session needs you, then impossible to misread.
 
-## Build and run
+- **See everyone at once.** ⌘G lays every session out in a grid. Answer from there, or enlarge one.
+- **Never hunt for the one that is stuck.** ⌘J goes to whoever is waiting. ⌘E is everything you missed, on one page.
+- **Say it.** ⌘R turns speech into a message, worked out on your Mac.
+- **Read what changed** line by line, and ask for a change on the spot.
+- **Close the wrong one?** Undo brings it back.
+- **Claude Code is still there.** Its own screen is one key away, for anything Bellboard does not show.
+
+## Install
+
+You need a Mac with Apple silicon, macOS 26 or later, and [Claude Code](https://code.claude.com/docs) installed and signed in.
+
+1. Download the `.dmg` from [Releases](../../releases/latest), open it and drag Bellboard onto Applications.
+2. Open Bellboard. macOS says it cannot check it, because this build is not notarized by Apple. Choose Done.
+3. Go to System Settings, Privacy & Security, scroll down and choose Open Anyway. This is only needed once for each version.
+
+## Build it yourself
 
     tools/build.sh           # makes dist/Bellboard.app, signed for this Mac only
+    tools/dmg.sh             # makes dist/Bellboard-<version>.dmg, the one on Releases
 
-It needs macOS 26, Xcode and the rustup toolchain (`brew install rustup`). To look at the window with made-up sessions
-and no Claude: `dist/Bellboard.app/Contents/MacOS/Bellboard --sample`.
+It needs Xcode and the rustup toolchain (`brew install rustup`); the disk image also needs `uv`. To look at the window with
+made-up sessions and no Claude: `dist/Bellboard.app/Contents/MacOS/Bellboard --sample`.
 
 Tests, with rustup's `cargo` first on the PATH. The engine library has to be built first, so run `tools/build.sh` once:
 
@@ -54,8 +80,8 @@ middle to swap. Drop files on a session to give them to Claude.
   sound is never saved or sent anywhere.
 - They talk through four C functions and JSON (`app/Sources/CEngine/include/engine.h`). `contract/` holds one sample of
   every message, and both sides are tested against it.
-- `film/` makes `Bellboard film.mp4`: the app's real window plays a script with made-up sessions. `film/film.sh` runs the
-  steps and says what each needs. Music: "Morning Coffee" by HoliznaCC0 (CC0).
+- `film/` makes the film: the app's real window plays a script with made-up sessions. `film/film.sh` runs the steps and says
+  what each needs. The moving picture above is `docs/film.webp`, seven pieces of it. Music: "Morning Coffee" by HoliznaCC0 (CC0).
 - `docs/rebuild.md` is the specification, `design/` the design it was built from. `old/` is the app before this one;
   nothing uses it.
 

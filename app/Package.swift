@@ -5,7 +5,7 @@ let package = Package(
     name: "Bellboard",
     platforms: [.macOS(.v26)],
     targets: [
-        // The Rust engine's four C functions. Build ../engine first; tools/bundle.sh does.
+        // The Rust engine's four C functions. Build ../engine first; tools/build.sh does.
         .target(name: "CEngine"),
         // The pixel buddies. Nothing else in it.
         .target(name: "Buddies"),
