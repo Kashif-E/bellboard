@@ -5,11 +5,11 @@
 <p align="center">Every Claude Code session in one window, and a pixel buddy for each.</p>
 
 <p align="center">
-  <a href="../../releases/latest"><img src="docs/film.webp" width="880" alt="Bellboard through a day: eight sessions in a grid, one dragged beside another, one spoken to, and everyone asleep at night"></a>
+  <a href="https://github.com/Kashif-E/bellboard/releases/latest"><img src="docs/film.webp" width="880" alt="Bellboard through a day: eight sessions in a grid, one dragged beside another, one spoken to, and everyone asleep at night"></a>
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>Download for Mac</b></a> &nbsp; <a href="../../releases/latest/download/Bellboard-film.mp4">Watch the whole film, with sound (1:45, 69 MB)</a>
+  <a href="https://github.com/Kashif-E/bellboard/releases/latest"><b>Download for Mac</b></a> &nbsp; <a href="https://github.com/Kashif-E/bellboard/releases/latest/download/Bellboard-film.mp4">Watch the whole film, with sound (1:45, 69 MB)</a>
 </p>
 
 A work tool: calm enough to read in all day, quiet until a session needs you, then impossible to misread.
@@ -25,7 +25,7 @@ A work tool: calm enough to read in all day, quiet until a session needs you, th
 
 You need a Mac with Apple silicon, macOS 26 or later, and [Claude Code](https://code.claude.com/docs) installed and signed in.
 
-1. Download the `.dmg` from [Releases](../../releases/latest), open it and drag Bellboard onto Applications.
+1. Download the `.dmg` from [Releases](https://github.com/Kashif-E/bellboard/releases/latest), open it and drag Bellboard onto Applications.
 2. Open Bellboard. macOS says it cannot check it, because this build is not notarized by Apple. Choose Done.
 3. Go to System Settings, Privacy & Security, scroll down and choose Open Anyway. This is only needed once for each version.
 
