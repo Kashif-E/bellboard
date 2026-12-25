@@ -392,7 +392,7 @@ mod tests {
 
     #[test]
     fn untouched_it_offers_a_short_list() {
-        let open = [OpenNow { key: 1, name: "amanah".into(), detail: String::new() }];
+        let open = [OpenNow { key: 1, name: "orchard".into(), detail: String::new() }];
         let sections = offer("", &open, &history());
         assert_eq!(titles(&sections), vec!["Start new in", "Pick up again"]);
         assert_eq!(sections[0].picks.len(), 5);

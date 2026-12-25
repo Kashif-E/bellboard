@@ -256,7 +256,7 @@ pub fn load_history(config: &Path) -> History {
     history
 }
 
-/// `/Users/me/Desktop/Prism` reads as `~/Desktop/Prism`.
+/// `/Users/me/Desktop/Beacon` reads as `~/Desktop/Beacon`.
 pub fn short_path(path: &Path) -> String {
     match path.strip_prefix(home()) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".into(),

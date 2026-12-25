@@ -123,9 +123,9 @@ mod tests {
 
     #[test]
     fn the_summary_puts_the_blocked_first() {
-        assert_eq!(summary(&["amanah"], &["Prism"], 2, 0), "amanah needs you");
+        assert_eq!(summary(&["orchard"], &["Beacon"], 2, 0), "orchard needs you");
         assert_eq!(summary(&["a", "b"], &[], 0, 0), "2 sessions need you");
-        assert_eq!(summary(&[], &["Prism"], 1, 0), "Prism finished");
+        assert_eq!(summary(&[], &["Beacon"], 1, 0), "Beacon finished");
         assert_eq!(summary(&[], &[], 1, 3), "1 session working");
         assert_eq!(summary(&[], &[], 0, 1), "All quiet");
         assert_eq!(summary(&[], &[], 0, 0), "Nothing running");
@@ -150,8 +150,8 @@ mod tests {
 
     #[test]
     fn search_ignores_order_and_case() {
-        assert!(matches("prism fix", "Fix the login ~/Desktop/Prism"));
+        assert!(matches("beacon fix", "Fix the login ~/Desktop/Beacon"));
         assert!(matches("", "anything"));
-        assert!(!matches("prism amanah", "Prism"));
+        assert!(!matches("beacon orchard", "Beacon"));
     }
 }
