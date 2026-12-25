@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading the changes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+input::placeholder,textarea::placeholder{color:inherit;opacity:.72}
+button{transition:background-color .12s}
+button:hover{background-image:linear-gradient(rgba(128,130,140,.1),rgba(128,130,140,.1))}
+button:focus-visible{outline:2px solid #6c8fd8;outline-offset:2px}
+</style>
+</helmet>
+<dc-import name="Main" view="review" dark="{{false}}" hint-size="100%,820px"></dc-import>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

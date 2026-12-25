@@ -1,0 +1,10 @@
+/engine/target
+/dist
+/app/.build
+/film/.build
+/film/Sources/Buddies
+/film/Sources/Screen
+/film/Sources/Board
+/old/dist
+/Bellboard film.mp4
+.DS_Store

@@ -1,0 +1,176 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-24T19:40:29Z"
+ },
+ "title": "Bellboard redesign",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "title": "Reading",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Read.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "title": "A long answer",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Review.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "title": "Reading the changes",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Everything.dc.html": {
+   "x": 0,
+   "y": 940,
+   "title": "Catching up",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Ask.dc.html": {
+   "x": 1360,
+   "y": 940,
+   "title": "When it needs your OK",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Choose.dc.html": {
+   "x": 2720,
+   "y": 940,
+   "title": "A question to answer",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Failed.dc.html": {
+   "x": 0,
+   "y": 1880,
+   "title": "When something fails",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Split.dc.html": {
+   "x": 1360,
+   "y": 1880,
+   "title": "Two side by side",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Voice.dc.html": {
+   "x": 2720,
+   "y": 1880,
+   "title": "Speaking",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Night.dc.html": {
+   "x": 0,
+   "y": 2820,
+   "title": "Late at night, with the plan open",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "ReviewNight.dc.html": {
+   "x": 1360,
+   "y": 2820,
+   "title": "Reading the changes at night",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  },
+  "Buddies.dc.html": {
+   "x": 2720,
+   "y": 2820,
+   "title": "The buddies",
+   "w": 1280,
+   "h": 920,
+   "radius": 14
+  },
+  "Pane.dc.html": {
+   "x": 1360,
+   "y": 3860,
+   "w": 620,
+   "h": 720,
+   "title": "One session (shared part)",
+   "is_interactive": true
+  },
+  "Guest.dc.html": {
+   "x": 2060,
+   "y": 3860,
+   "w": 144,
+   "h": 168,
+   "title": "One buddy (shared part)"
+  },
+  "Start.dc.html": {
+   "x": 0,
+   "y": 3860,
+   "title": "Starting something new",
+   "w": 1280,
+   "h": 820,
+   "expand": "fill",
+   "is_interactive": true,
+   "radius": 14
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Read.dc.html",
+  "Review.dc.html",
+  "Everything.dc.html",
+  "Ask.dc.html",
+  "Choose.dc.html",
+  "Failed.dc.html",
+  "Split.dc.html",
+  "Voice.dc.html",
+  "Night.dc.html",
+  "ReviewNight.dc.html",
+  "Start.dc.html",
+  "Buddies.dc.html",
+  "Pane.dc.html",
+  "Guest.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

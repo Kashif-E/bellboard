@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One session</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+input::placeholder,textarea::placeholder{color:inherit;opacity:.72}
+button{transition:background-color .12s}
+button:hover{background-image:linear-gradient(rgba(128,130,140,.1),rgba(128,130,140,.1))}
+button:focus-visible{outline:2px solid #6c8fd8;outline-offset:2px}
+</style>
+</helmet>
+<section aria-label="{{s.name}}" onMouseDown="{{focus}}" style="position: absolute; inset: 0; overflow: hidden; background: {{t.bg}}; color: {{t.ink}}; font: 14px/1.55 -apple-system, 'SF Pro Text', Inter, system-ui, sans-serif">
+<div ref="{{box}}" onScroll="{{scrolled}}" style="position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column">
+<sc-if value="{{chatting}}" hint-placeholder-val="{{true}}">
+<div style="width: 100%; max-width: 640px; margin: {{top}} auto 0; box-sizing: border-box; padding: 84px 24px {{foot}}px; display: flex; flex-direction: column; gap: 20px; position: relative">
+<sc-for list="{{messages}}" as="m" hint-placeholder-count="5">
+<sc-if value="{{m.start}}" hint-placeholder-val="{{false}}"><span data-start="yes"></span></sc-if>
+<sc-if value="{{m.me}}" hint-placeholder-val="{{false}}"><p style="margin: 6px 0 6px auto; max-width: 84%; padding: 10px 16px; border-radius: 18px; background: {{t.me}}; font-size: {{size}}px; line-height: 1.55; text-wrap: pretty">{{m.me}}</p></sc-if>
+<sc-if value="{{m.say}}" hint-placeholder-val="{{true}}"><p style="margin: 0; font-size: {{size}}px; line-height: 1.6; text-wrap: pretty">{{m.say}}</p></sc-if>
+<sc-if value="{{m.mark}}" hint-placeholder-val="{{false}}"><div style="display: flex; align-items: center; gap: 12px; color: {{t.soft}}; font-size: 13px"><span style="flex: 1; height: 1px; background: {{t.line}}"></span>{{m.mark}}<span style="flex: 1; height: 1px; background: {{t.line}}"></span></div></sc-if>
+<sc-if value="{{m.head}}" hint-placeholder-val="{{false}}"><h2 style="margin: 12px 0 -8px; font-size: {{headSize}}px; font-weight: 650; line-height: 1.35; letter-spacing: -0.012em">{{m.head}}</h2></sc-if>
+<sc-if value="{{m.points}}" hint-placeholder-val="{{false}}"><ul style="margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 9px; font-size: {{size}}px; line-height: 1.6"><sc-for list="{{m.points}}" as="point" hint-placeholder-count="3"><li style="padding-left: 4px; text-wrap: pretty">{{point}}</li></sc-for></ul></sc-if>
+<sc-if value="{{m.code}}" hint-placeholder-val="{{false}}"><pre style="margin: 0; padding: 14px 18px; border-radius: 10px; background: {{t.fill}}; font: {{codeSize}}px/1.65 ui-monospace, 'SF Mono', Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere">{{m.code}}</pre></sc-if>
+<sc-if value="{{m.steps}}" hint-placeholder-val="{{false}}">
+<div style="margin: -6px -10px; display: flex; flex-direction: column">
+<sc-for list="{{m.steps}}" as="k" hint-placeholder-count="2">
+<div>
+<button type="button" onClick="{{k.toggle}}" aria-expanded="{{k.open}}" style="width: 100%; min-height: 36px; padding: 0 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 10px; background: none; color: {{k.tone}}; font: inherit; text-align: left; cursor: pointer">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="{{k.icon}}"></path></svg>
+<span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{k.step}}</span>
+<sc-if value="{{k.note}}" hint-placeholder-val="{{true}}"><span style="font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13px">{{k.note}}</span></sc-if>
+<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex: none; transform: rotate({{k.turn}}deg)"><path d="M9 5l7 7-7 7"></path></svg>
+</button>
+<sc-if value="{{k.open}}" hint-placeholder-val="{{false}}"><div style="margin: 4px 10px 8px 36px; padding: 11px 14px; white-space: pre-wrap; border-radius: 10px; background: {{t.fill}}; display: flex; flex-direction: column; gap: 5px; font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, monospace; color: {{t.ink}}"><sc-for list="{{k.lines}}" as="line" hint-placeholder-count="2"><span style="overflow-wrap: anywhere">{{line}}</span></sc-for></div></sc-if>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{terminal}}" hint-placeholder-val="{{false}}">
+<pre style="margin: 0; padding: 78px 24px {{foot}}px; font: 12.5px/1.65 ui-monospace, 'SF Mono', Menlo, monospace; white-space: pre-wrap; color: {{t.ink}}">{{raw}}</pre>
+</sc-if>
+</div>
+<header style="position: absolute; inset: 0 0 auto 0; height: 78px; padding: 14px 14px 0 {{lead}}px; box-sizing: border-box; display: flex; align-items: flex-start; gap: 12px; background: {{t.veil}}; pointer-events: none">
+<div style="flex: 1; min-width: 0; height: 36px; display: flex; align-items: center; gap: 10px"><h1 style="margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; color: {{nameTone}}">{{s.name}}</h1><span style="min-width: 0; color: {{t.soft}}; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{under}}</span></div>
+<div style="position: relative; pointer-events: auto">
+<div style="display: flex; gap: 2px; padding: 0 4px; border-radius: 20px; background: {{t.glass}}; box-shadow: {{t.lift}}">
+<sc-if value="{{split}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{split}}" title="Open another beside it (⌘D)" aria-label="Open another session beside this one" style="width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 18px; background: none; color: {{t.ink}}; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><rect x="3.5" y="5" width="17" height="14" rx="3"></rect><path d="M12 5v14"></path></svg></button></sc-if>
+<sc-if value="{{details}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{details}}" title="Plan and changes (⌥⌘P)" aria-label="Show the plan and changes" style="width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 18px; background: {{detailsFill}}; color: {{t.ink}}; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><rect x="3.5" y="5" width="17" height="14" rx="3"></rect><path d="M14.5 5v14M17 9h1M17 12h1"></path></svg></button></sc-if>
+<button type="button" onClick="{{more}}" aria-expanded="{{menu}}" title="More" aria-label="More" style="width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 18px; background: none; color: {{t.ink}}; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.7"></circle><circle cx="12" cy="12" r="1.7"></circle><circle cx="18.5" cy="12" r="1.7"></circle></svg></button>
+<sc-if value="{{close}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{close}}" title="Take out of view (⌥⌘W)" aria-label="Take this session out of view" style="width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 18px; background: none; color: {{t.ink}}; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7L7 17"></path></svg></button></sc-if>
+</div>
+<sc-if value="{{menu}}" hint-placeholder-val="{{false}}"><div style="position: absolute; top: 44px; right: 0; z-index: 3; min-width: 232px; box-sizing: border-box; padding: 6px; display: flex; flex-direction: column; border-radius: 16px; background: {{t.sheet}}; box-shadow: {{t.lift}}">
+<button type="button" onClick="{{flip}}" style="min-height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 24px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer"><span style="flex: 1">{{flipName}}</span><span style="color: {{t.soft}}; font-size: 13px">⌥⌘T</span></button>
+<button type="button" onClick="{{larger}}" style="min-height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 24px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer"><span style="flex: 1">Larger text</span><span style="color: {{t.soft}}; font-size: 13px">⌘+</span></button>
+<button type="button" onClick="{{smaller}}" style="min-height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 24px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer"><span style="flex: 1">Smaller text</span><span style="color: {{t.soft}}; font-size: 13px">⌘−</span></button>
+</div></sc-if>
+</div>
+</header>
+<div style="position: absolute; left: 0; right: 0; bottom: 18px; padding: 0 16px; pointer-events: none">
+<div ref="{{dock}}" style="max-width: 624px; margin: 0 auto; pointer-events: auto">
+<sc-if value="{{away}}" hint-placeholder-val="{{false}}"><div style="display: flex; justify-content: center; margin: 0 -8px -30px; padding: 44px 0 42px; background: {{t.rise}}; pointer-events: none"><button type="button" onClick="{{latest}}" title="Go to the latest (⌘↓)" style="pointer-events: auto; min-height: 36px; padding: 0 16px 0 12px; display: flex; align-items: center; gap: 7px; border: 0; border-radius: 18px; background: {{t.glass}}; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: {{t.lift}}; color: {{t.ink}}; font: inherit; font-size: 13px; cursor: pointer"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex: none"><path d="M12 5v14M6 13l6 6 6-6"></path></svg>Latest</button></div></sc-if>
+<sc-if value="{{here}}" hint-placeholder-val="{{true}}"><div style="display: flex; align-items: flex-end; gap: 10px; padding-left: 16px; pointer-events: none"><dc-import name="Guest" kind="{{s.kind}}" act="{{act}}" size="{{perch}}" dark="{{dark}}" hint-size="72px,84px"></dc-import><span style="margin-bottom: 11px; color: {{statusTone}}; font-size: 13px">{{status}}</span><sc-if value="{{stopWord}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{stop}}" style="min-height: 32px; margin: 0 0 5.5px -4px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: {{t.ink}}; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; pointer-events: auto">Stop Claude</button></sc-if></div></sc-if>
+<div style="border-radius: 26px; background: {{t.glass}}; backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); box-shadow: {{t.lift}}; outline: {{ring}}; outline-offset: -1px">
+<sc-if value="{{asking}}" hint-placeholder-val="{{false}}">
+<div style="padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid {{t.line}}">
+<h2 style="margin: 0; display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: {{t.dueDot}}"></span>{{s.ask.title}}</h2>
+<code style="padding: 11px 14px; border-radius: 10px; background: {{t.fill}}; font: 14px/1.5 ui-monospace, 'SF Mono', Menlo, monospace; overflow-wrap: anywhere">{{s.ask.command}}</code>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<button type="button" onClick="{{allow}}" style="min-height: 40px; padding: 0 16px 0 18px; display: flex; align-items: center; gap: 9px; border: 0; border-radius: 20px; background: {{t.ink}}; color: {{t.bg}}; font: inherit; font-weight: 600; cursor: pointer">Allow once <span style="font-weight: 400; font-size: 12px; opacity: .72">⌘↩</span></button>
+<button type="button" onClick="{{refuse}}" style="min-height: 40px; padding: 0 14px 0 16px; display: flex; align-items: center; gap: 9px; border: 0; border-radius: 20px; background: {{t.fill}}; color: {{t.ink}}; font: inherit; cursor: pointer">Don’t allow <span style="font-weight: 400; font-size: 12px; opacity: .72">esc</span></button>
+<button type="button" onClick="{{allow}}" style="min-height: 40px; margin-left: {{alwaysEdge}}; padding: {{alwaysPad}}; border: 0; border-radius: 12px; background: none; color: {{t.soft}}; font: inherit; font-size: 13px; cursor: pointer">Always allow <span style="font: 12.5px ui-monospace, 'SF Mono', Menlo, monospace">{{plainCommand}}</span> here</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{choosing}}" hint-placeholder-val="{{false}}">
+<div style="padding: 16px 10px 8px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid {{t.line}}">
+<h2 style="margin: 0 8px 6px; display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: {{t.dueDot}}"></span>{{s.choice.title}}</h2>
+<sc-for list="{{choices}}" as="o" hint-placeholder-count="3">
+<button type="button" onClick="{{o.pick}}" style="min-height: 54px; padding: 7px 14px 7px 10px; display: flex; align-items: center; gap: 13px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer"><span aria-hidden="true" style="width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 8px; background: {{t.fill}}; color: {{t.soft}}; font-size: 13px">{{o.key}}</span><span style="display: flex; flex-direction: column"><span style="font-weight: 600">{{o.label}}</span><span style="color: {{t.soft}}; font-size: 13px">{{o.note}}</span></span></button>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{hearing}}" hint-placeholder-val="{{false}}">
+<div style="padding: 18px 20px 6px">
+<p style="margin: 0; font-size: 17px; line-height: 1.45; text-wrap: pretty">{{spoken}}<span style="color: {{t.soft}}"> {{guess}}</span></p>
+</div>
+</sc-if>
+<form onSubmit="{{send}}" style="margin: 0; padding: 6px; display: flex; align-items: flex-end; gap: 6px">
+<sc-if value="{{hearing}}" hint-placeholder-val="{{false}}">
+<button type="button" onClick="{{drop}}" style="min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: none; color: {{t.soft}}; font: inherit; cursor: pointer">Cancel</button>
+<div title="Heard on this Mac only. The sound is never saved." aria-hidden="true" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; justify-content: center; gap: 3px; overflow: hidden; margin: 0 8px"><sc-for list="{{bars}}" as="bar" hint-placeholder-count="30"><span style="flex: none; width: 3px; height: {{bar}}px; border-radius: 2px; background: {{t.soft}}"></span></sc-for></div>
+<button type="button" onClick="{{keep}}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: {{t.fill}}; color: {{t.ink}}; font: inherit; cursor: pointer">Edit first</button>
+<button type="button" onClick="{{sendSpoken}}" title="Send (Return)" aria-label="Send what you said" style="width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 22px; background: {{t.ink}}; color: {{t.bg}}; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+</sc-if>
+<sc-if value="{{writing}}" hint-placeholder-val="{{true}}">
+<button type="button" title="Add files" aria-label="Add files" style="width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 22px; background: none; color: {{t.ink}}; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+<textarea rows="1" aria-label="{{prompt}}" placeholder="{{prompt}}" value="{{draft}}" onChange="{{type}}" onKeyDown="{{press}}" style="flex: 1; min-width: 0; box-sizing: border-box; min-height: 44px; max-height: 210px; padding: 10px 0; border: 0; outline: 0; resize: none; field-sizing: content; background: none; color: inherit; font: inherit; font-size: 15px; line-height: 24px"></textarea>
+<sc-if value="{{working}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{stop}}" title="Stop (Esc)" aria-label="Stop Claude" style="width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 22px; background: none; color: {{t.ink}}; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="6.5" width="11" height="11" rx="2.6"></rect></svg></button></sc-if>
+<sc-if value="{{draft}}" hint-placeholder-val="{{false}}"><button type="submit" title="Send (Return)" aria-label="Send" style="width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 22px; background: {{t.ink}}; color: {{t.bg}}; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button></sc-if>
+<sc-if value="{{empty}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{talk}}" title="Talk (⌘R)" aria-label="Talk instead of typing" style="width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 22px; background: {{t.ink}}; color: {{t.bg}}; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3.5" width="6" height="11" rx="3"></rect><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"></path></svg></button></sc-if>
+</sc-if>
+</form>
+</div>
+</div>
+</div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"session":{"editor":null},"tokens":{"editor":null},"onAnswer":{"editor":null},"answer":{"editor":null},"picked":{"editor":null},"kept":{"editor":null},"onKeep":{"editor":null},"reviewing":{"editor":null},"focused":{"editor":null},"lead":{"editor":null},"detailsOn":{"editor":null},"onReview":{"editor":null},"onFocus":{"editor":null},"onSplit":{"editor":null},"onDetails":{"editor":null},"onClose":{"editor":null},"snug":{"editor":null},"talking":{"editor":"boolean","default":false},"size":{"editor":null},"dark":{"editor":"boolean","default":false},"$preview":{"width":620,"height":720}}'>
+const LIGHT = { bg: '#fafaf8', rise: 'linear-gradient(to top, #fafaf8 48%, rgba(250,250,248,0))', veil: 'linear-gradient(#fafaf8 66%, rgba(250,250,248,0))', sheet: '#ffffff', ink: '#2b2c31', soft: '#5a5d65', faint: '#666870', line: 'rgba(30,32,40,.1)', card: '#fefefd', fill: 'rgba(30,32,40,.055)', on: 'rgba(30,32,40,.09)', half: 'rgba(30,32,40,.045)', me: '#ececea', side: '#efefed', glass: 'rgba(255,255,255,.82)', lift: '0 0 0 .5px rgba(30,32,40,.18), 0 1px 2px rgba(30,32,40,.05), 0 8px 26px rgba(30,32,40,.08)', due: '#7a4a00', dueDot: '#b57200', dueFill: 'rgba(224,146,20,.15)', bad: '#a8322d', badFill: '#f8e6e4', good: '#1f6b38', goodFill: '#e4f1e6', ring: '#4a74c9' };
+const DARK = { bg: '#1f2023', rise: 'linear-gradient(to top, #1f2023 48%, rgba(31,32,35,0))', veil: 'linear-gradient(#1f2023 66%, rgba(31,32,35,0))', sheet: '#33343a', ink: '#d8d9dd', soft: '#b0b2ba', faint: '#a0a2ab', line: 'rgba(255,255,255,.09)', card: '#25262a', fill: 'rgba(255,255,255,.07)', on: 'rgba(255,255,255,.11)', half: 'rgba(255,255,255,.05)', me: '#313338', side: '#292a2e', glass: 'rgba(54,55,61,.84)', lift: 'inset 0 0 0 1px rgba(255,255,255,.07), 0 0 0 .5px rgba(0,0,0,.45), 0 10px 28px rgba(0,0,0,.24)', due: '#efc07a', dueDot: '#e6a33c', dueFill: 'rgba(240,160,28,.14)', bad: '#f0a09a', badFill: '#402a2b', good: '#9fd3ac', goodFill: '#22352a', ring: '#7f9fe0' };
+const ICON = { edit: 'M4 20l1-4.5L16 4.5a2 2 0 0 1 3 0l.500.5a2 2 0 0 1 0 3L8.5 19 4 20zM14 6.5l3.5 3.5', run: 'M5 12.5l4.5 4.5L19 7.5', read: 'M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12.5h6M9 16h6', fail: 'M7 7l10 10M17 7L7 17' };
+const SAMPLE = { name: 'notes-sync', branch: 'main', kind: 'frog', act: 'rest', status: 'Ready when you are', chat: [{ me: 'Two people edited the same note. What happens now?' }, { say: 'The last save wins and the other edit is lost without a word. I can keep both versions and let you choose.' }] };
+class Component extends DCLogic {
+  // What you wrote stays with its session when you look at another one.
+  talk() { const k = this.props.kept ?? {}; return { sent: k.sent ?? [], draft: k.draft ?? '', stopped: k.stopped ?? false }; }
+  keep() { const { sent, draft, stopped } = this.state, k = this.saved; if (k && k.sent === sent && k.draft === draft && k.stopped === stopped) return; this.saved = { sent, draft, stopped }; if (k && this.props.onKeep) this.props.onKeep(this.saved); }
+  state = { open: {}, ...this.talk(), hearing: this.props.talking ?? false, answer: '', terminal: false, menu: false, step: 0, away: false, past: false };
+  box = (el) => { this.el = el; this.look(el); };
+  look(el) { if (!el) return; this.watch ??= new ResizeObserver(() => this.measure()); this.watch.observe(el); }
+  // Open at the first thing not read yet, or at the latest when all of it was.
+  place() { const el = this.el; if (!el) return; const at = el.querySelector('[data-start]'); el.scrollTop = at ? at.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 96 : el.scrollHeight; this.scrolled(); }
+  dock = (el) => { this.base = el; this.look(el); };
+  // The conversation always ends above whatever stands on the message box, however tall that is.
+  measure() {
+    const h = this.base ? this.base.offsetHeight : 0; if (!h) return;
+    // Leave it alone while someone is reading further up, and while the buddy is out of the way.
+    if (this.placed && this.state.away) return;
+    if (h !== this.state.dockHeight) this.setState({ dockHeight: h });
+    if (!this.placed || !this.el.querySelector('[data-start]')) { this.placed = true; this.place(); }
+  }
+  componentDidMount() { this.keep(); this.measure(); this.place(); this.keys = (e) => this.key(e); window.addEventListener('keydown', this.keys); }
+  componentWillUnmount() { window.removeEventListener('keydown', this.keys); if (this.watch) this.watch.disconnect(); }
+  key(e) {
+    if (e.defaultPrevented || !(this.props.focused ?? true)) return;
+    const v = this.renderVals(), typing = /^(TEXTAREA|INPUT)$/.test(e.target.tagName ?? ''), cmd = e.metaKey || e.ctrlKey;
+    const act = v.hearing && e.key === 'Escape' ? v.drop : v.asking && cmd && e.key === 'Enter' ? v.allow : v.asking && e.key === 'Escape' ? v.refuse : v.choosing && !typing && !cmd && v.choices[+e.key - 1] ? v.choices[+e.key - 1].pick : v.working && !v.asking && !v.choosing && e.key === 'Escape' && !v.reviewing ? v.stop : cmd && e.key === 'ArrowDown' && v.away ? v.latest : null;
+    if (act) { e.preventDefault(); act(); }
+  }
+  componentDidUpdate(was) { this.measure(); if ((was.session ?? SAMPLE).name !== (this.props.session ?? SAMPLE).name) { this.saved = null; this.setState({ open: {}, ...this.talk(), hearing: false, answer: '', picked: '', terminal: false, away: false }); this.placed = false; this.measure(); } else this.keep(); }
+  scrolled = () => { const el = this.el; if (!el) return; const away = el.scrollHeight - el.clientHeight - el.scrollTop > 12, past = el.scrollTop > 150; if (away !== this.state.away || past !== this.state.past) this.setState({ away, past }); };
+  renderVals() {
+    const s = this.props.session ?? SAMPLE, st = this.state, dark = this.props.dark ?? false, t = this.props.tokens ?? (dark ? DARK : LIGHT), focused = this.props.focused ?? true;
+    const size = (this.props.size ?? (this.props.snug ? 15 : 17)) + st.step, answer = this.props.answer || st.answer;
+    const waiting = !answer && !st.hearing, asking = !!s.ask && waiting, choosing = !!s.choice && waiting && !st.sent.length;
+    const refused = answer === 'refused' && !st.sent.length, left = answer === 'left' && !st.sent.length, working = !asking && !choosing && !st.stopped && !refused && !left && (s.act === 'work' || !!answer || st.sent.length > 0);
+    const words = 'Yes, and play a soft chime when the timer';
+    const picked = this.props.picked || st.picked, reply = (kind, label = '') => { this.setState({ answer: kind, picked: label, stopped: false }); if (this.props.onAnswer) this.props.onAnswer(kind, label); };
+    const post = (text) => { if (choosing) reply('said'); this.setState((o) => ({ sent: [...o.sent, { me: text }], draft: '', hearing: false, stopped: false })); setTimeout(() => { if (this.el) this.el.scrollTop = this.el.scrollHeight; }, 0); };
+    const mine = [...s.chat].reverse().find((m) => m.me), doing = answer === 'chosen' && !st.sent.length ? 'Carrying on with your answer' : st.sent.length ? 'Reading your message' : answer === 'allowed' ? 'Running it on staging' : left ? s.status : answer ? 'Carrying on with your answer' : s.status;
+    return { s, t, dark, asking, choosing, working, hearing: st.hearing, writing: !st.hearing, terminal: st.terminal, chatting: !st.terminal, box: this.box, scrolled: this.scrolled, away: st.away && !st.hearing && !asking && !choosing, here: !st.away || st.hearing || asking || choosing,
+      latest: () => { this.el.scrollTo({ top: this.el.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
+      act: st.hearing ? 'listen' : s.failed && !working ? 'sad' : asking || choosing ? 'wave' : working ? 'work' : refused || left || st.stopped ? 'rest' : s.act,
+      stopWord: st.hearing && working, status: st.hearing ? (working ? 'Listening while Claude works' : 'Listening') : s.failed && choosing ? s.status : asking || choosing ? 'Waiting for you' : st.stopped ? 'Stopped' : refused ? 'Not run. What should it do instead?' : doing, statusTone: s.failed && (!answer || left) && !st.sent.length ? t.bad : t.soft,
+      perch: this.props.snug ? 2 : 3, foot: (st.dockHeight ?? 150) + 34, dock: this.dock, reviewing: this.props.reviewing, alwaysEdge: this.props.snug ? '0' : 'auto', alwaysPad: this.props.snug ? '0' : '0 8px', plainCommand: s.ask?.short, top: st.sent.length || !s.chat.some((m) => m.start) ? 'auto' : '0', lead: this.props.snug ? 24 : Math.max(24, this.props.lead ?? 24),
+      size, headSize: size + 1, codeSize: Math.round(size * 0.84), menu: st.menu, more: () => this.setState({ menu: !st.menu }), larger: () => this.setState({ step: Math.min(st.step + 1, 5) }), smaller: () => this.setState({ step: Math.max(st.step - 1, -2) }),
+      nameTone: focused ? t.ink : t.soft, ring: this.props.onClose && focused ? '1.5px solid ' + t.ring : '0', focus: this.props.onFocus, under: st.past && mine ? '“' + mine.me + '”' : s.branch,
+      messages: [...s.chat, ...(picked && answer ? [{ me: picked }] : []), ...st.sent].map((m, i) => (m.steps ? { start: m.start, steps: m.steps.map((k, n) => { const id = i + '.' + n, open = st.open[id] ?? !!k.failed; return { ...k, open, turn: open ? 90 : 0, tone: k.failed ? t.bad : t.soft, icon: ICON[k.icon], toggle: () => (k.icon === 'edit' && this.props.onReview ? this.props.onReview(k.step) : this.setState((o) => ({ open: { ...o.open, [id]: !open } }))) }; }) } : m)),
+      raw: s.chat.map((m) => m.me ? '> ' + m.me : m.steps ? m.steps.map((k) => '⏺ ' + k.step + (k.note ? ' (' + k.note + ')' : '') + '\n' + k.lines.map((l) => '  ⎿ ' + l).join('\n')).join('\n') : m.points ? m.points.map((p) => '  - ' + p).join('\n') : m.code ?? m.head ?? (m.say ? '⏺ ' + m.say : '')).join('\n\n'),
+      choices: (s.choice?.options ?? []).map((o, i) => ({ ...o, key: i + 1, pick: () => reply(o.leave ? 'left' : 'chosen', o.label) })),
+      flip: () => this.setState({ terminal: !st.terminal, menu: false }), flipName: st.terminal ? 'Show the conversation' : 'Show the terminal',
+      split: this.props.onSplit, details: this.props.onDetails, detailsFill: this.props.detailsOn ? t.on : 'transparent', close: this.props.onClose,
+      allow: () => reply('allowed'), refuse: () => reply('refused'),
+      prompt: refused ? 'Tell it what to do instead' : choosing ? 'Or say something else' : 'Message ' + s.name, draft: st.draft, empty: !st.draft, type: (e) => this.setState({ draft: e.target.value }),
+      press: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (st.draft.trim()) post(st.draft.trim()); } },
+      send: (e) => { e.preventDefault(); if (st.draft.trim()) post(st.draft.trim()); }, stop: () => this.setState({ stopped: true }),
+      talk: () => this.setState({ hearing: true }), drop: () => this.setState({ hearing: false }), keep: () => this.setState({ hearing: false, draft: words + ' ends' }), sendSpoken: () => post(words + ' ends'),
+      spoken: words, guess: 'ends', bars: [5, 9, 14, 8, 18, 24, 16, 10, 20, 26, 17, 9, 13, 22, 15, 7, 11, 19, 25, 14, 8, 16, 21, 12, 6, 10, 17, 23, 13, 7, 9, 5] };
+  }
+}
+</script>
+</body>
+</html>

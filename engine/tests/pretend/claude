@@ -1,0 +1,210 @@
+#!/usr/bin/perl
+# Stands in for Claude Code in the tests. Each start plays the next script of its folder, `.play/1`,
+# `.play/2` and so on, and writes down what it was started with and told in $PRETEND/told.
+#
+#   > {json}        read a line, which must be this one
+#   < {json}        write this line
+#   hear            read what the person wrote and take it up
+#   reply words     say something and end the turn
+#   ask id {json}   ask for permission
+#   answered        read the answer to that
+#   title words     name the conversation
+#   print, stderr, sleep, exit, child, stubborn
+use strict;
+use warnings;
+use JSON::PP;
+use Cwd qw(getcwd);
+
+$| = 1;
+my $json = JSON::PP->new->canonical->utf8;
+my $cwd = getcwd();
+my $config = $ENV{CLAUDE_CONFIG_DIR};
+my ($flag, $id) = @ARGV[-2, -1];
+my $talks = grep { $_ eq '-p' } @ARGV;
+
+sub told {
+    my ($what) = @_;
+    open(my $log, '>>', "$ENV{PRETEND}/told") or die;
+    syswrite($log, $json->encode({pid => $$, folder => $cwd, %$what}) . "\n");
+    close $log;
+}
+
+told({start => [@ARGV], env => [grep { /^(CLAUDE|AI_AGENT)/ } sort keys %ENV], term => $ENV{TERM_PROGRAM}});
+
+(my $slug = $cwd) =~ s/[^A-Za-z0-9]/-/g;
+my $transcript = "$config/projects/$slug/$id.jsonl";
+if ($flag eq '--resume' && !-e $transcript) {
+    print STDERR "No conversation found with session ID: $id\n";
+    exit 1;
+}
+if ($flag eq '--session-id' && -e $transcript) {
+    print STDERR "Error: Session ID $id is already in use.\n";
+    exit 1;
+}
+
+sub keep {
+    my ($line) = @_;
+    mkdir "$config/projects";
+    mkdir "$config/projects/$slug";
+    open(my $out, '>>', $transcript) or die;
+    syswrite($out, $json->encode($line) . "\n");
+    close $out;
+}
+
+my $n = 0;
+sub person { my %line = (type => 'user', message => {role => 'user', content => $_[0]}, session_id => $id); \%line }
+sub claude {
+    $n++;
+    return {type => 'assistant', session_id => $id,
+        message => {id => "msg_$$-$n", role => 'assistant', content => [{type => 'text', text => $_[0]}]}};
+}
+
+if (!$talks) {
+    my $state = "$config/sessions/$$.json";
+    mkdir "$config/sessions";
+    my $status = sub {
+        open(my $out, '>', "$state.next") or die;
+        print $out $json->encode({pid => $$, sessionId => $id, cwd => $cwd, status => $_[0]});
+        close $out;
+        rename("$state.next", $state);
+    };
+    # The real one tidies the screen up as it leaves, and cannot leave before someone reads that.
+    $SIG{HUP} = sub { unlink $state; print 'Goodbye. ' x 20000; exit 129 };
+    if (-e "$cwd/.broken") { print "This screen is broken\r\n"; exit 1 }
+    $status->('idle');
+    print "\e[?2004h\e[1mOwn screen\e[0m of $flag\r\n";
+    my $typed = '';
+    while (1) {
+        # Perl only gets round to a signal between two reads, so none may wait for ever.
+        vec(my $ready = '', fileno(STDIN), 1) = 1;
+        next unless select($ready, undef, undef, 0.05) > 0;
+        sysread(STDIN, $typed, 4096, length $typed) or last;
+        next unless $typed =~ s/^(.*?)\n//s;
+        my $line = $1;
+        $line =~ s/\e\[20[01]~//g;
+        $line =~ s/[\r\n]+$//;
+        told({typed => $line});
+        next if $line eq '';
+        $status->('busy');
+        select(undef, undef, undef, 0.7);
+        keep(person($line));
+        keep(claude("You typed $line"));
+        print "Answer to $line\r\n";
+        $status->('idle');
+    }
+    unlink $state;
+    exit 0;
+}
+
+my @script;
+for my $number (1 .. 99) {
+    my $path = "$cwd/.play/$number";
+    next unless -e $path;
+    open(my $in, '<', $path) or die;
+    chomp(@script = <$in>);
+    close $in;
+    unlink $path;
+    last;
+}
+@script = ('hear', 'reply Hello.') x 20 unless @script;
+
+my (%ids, @calls);
+sub emit {
+    my ($line) = @_;
+    print $json->encode($line) . "\n";
+    my $type = $line->{type} // '';
+    return unless $type eq 'assistant' || $type eq 'user';
+    my %kept = %$line;
+    delete $kept{isReplay};
+    keep(\%kept);
+}
+
+sub hear {
+    while (defined(my $line = <STDIN>)) {
+        my $heard = $json->decode($line);
+        told({heard => $heard});
+        # The real one answers this at once, before anyone has said anything.
+        if ((($heard->{request} // {})->{subtype} // '') eq 'initialize') {
+            print $json->encode({type => 'control_response',
+                response => {subtype => 'success', request_id => $heard->{request_id}, response => {commands => []}}}) . "\n";
+            next;
+        }
+        return $heard;
+    }
+    told({closed => 1});
+    exit 0;
+}
+
+sub wrong { told({wrong => $_[0]}); print STDERR "wrong: $_[0]\n"; exit 97 }
+
+for my $line (@script) {
+    my ($do, $rest) = split / /, $line, 2;
+    $rest //= '';
+    if ($do eq '>' || $do eq '<') {
+        $rest =~ s{/work/w-\w+}{$cwd}g;
+        $rest =~ s/\Q$_\E/$ids{$_}/g for keys %ids;
+    }
+    if ($do eq '>') {
+        my $wanted = $json->decode($rest);
+        next if (($wanted->{request} // {})->{subtype} // '') eq 'initialize';
+        my $heard = hear();
+        if (($wanted->{type} // '') eq 'control_request') {
+            $ids{$wanted->{request_id}} = $heard->{request_id};
+            $wanted->{request_id} = $heard->{request_id};
+        }
+        # Said no with or without this is the same.
+        delete $wanted->{response}{response}{interrupt} if $wanted->{type} eq 'control_response';
+        my ($a, $b) = ($json->encode($wanted), $json->encode($heard));
+        wrong("$a but heard $b") if $a ne $b;
+    } elsif ($do eq '<') {
+        my $said = $json->decode($rest);
+        $said->{session_id} = $id if exists $said->{session_id};
+        next if $said->{type} eq 'control_response' && exists(($said->{response}{response} // {})->{commands});
+        emit($said);
+    } elsif ($do eq 'hear') {
+        my $heard = hear();
+        wrong("something else than words: " . $json->encode($heard)) if $heard->{type} ne 'user';
+        emit({%$heard, session_id => $id, isReplay => JSON::PP::true});
+    } elsif ($do eq 'reply') {
+        emit(claude($rest));
+        emit({type => 'result', subtype => 'success', is_error => JSON::PP::false, result => $rest, session_id => $id});
+    } elsif ($do eq 'ask') {
+        my ($name, $request) = split / /, $rest, 2;
+        $request = $json->decode($request);
+        my $call = $request->{tool_use_id};
+        my %use = (type => 'tool_use', id => $call, name => $request->{tool_name}, input => $request->{input});
+        emit({type => 'assistant', message => {id => "msg-$call", role => 'assistant', content => [\%use]}});
+        push @calls, $call;
+        emit({type => 'control_request', request_id => $name, request => {subtype => 'can_use_tool', %$request}});
+    } elsif ($do eq 'answered') {
+        my $heard = hear();
+        wrong("no answer: " . $json->encode($heard)) if $heard->{type} ne 'control_response';
+        emit($heard);
+        my ($answer, $call) = ($heard->{response}{response}, shift @calls);
+        if ($answer->{behavior} eq 'deny') {
+            my %result = (type => 'tool_result', tool_use_id => $call, is_error => JSON::PP::true, content => $answer->{message});
+            emit({%{person([\%result])}});
+        }
+    } elsif ($do eq 'title') {
+        keep({type => 'ai-title', aiTitle => $rest, sessionId => $id});
+    } elsif ($do eq 'print') {
+        print "$rest\n";
+    } elsif ($do eq 'stderr') {
+        print STDERR "$rest\n";
+    } elsif ($do eq 'sleep') {
+        select(undef, undef, undef, $rest);
+    } elsif ($do eq 'exit') {
+        exit $rest;
+    } elsif ($do eq 'child') {
+        # A server for its tools, that holds on to everything and does not listen.
+        my $child = fork();
+        if (!$child) { $SIG{HUP} = 'IGNORE'; sleep 1 while 1; }
+        told({child => $child});
+    } elsif ($do eq 'stubborn') {
+        $SIG{HUP} = 'IGNORE';
+        sleep 1 while 1;
+    } else {
+        wrong("the script says $line");
+    }
+}
+hear() while 1;

@@ -1,0 +1,20 @@
+[package]
+name = "bellboard-engine"
+version = "0.2.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+alacritty_terminal = "0.26.0"
+libc = "0.2.192"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+uuid = { version = "1.30.0", features = ["v4"] }
+
+[profile.dev]
+debug = "line-tables-only"
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
