@@ -15,7 +15,7 @@ public struct News: Equatable, Sendable {
 /// through it.
 @MainActor @Observable
 public final class BoardModel {
-    enum Page: Equatable { case sessions, catchUp, start }
+    enum Page: Equatable { case sessions, catchUp, start, resume }
 
     /// An answer given on the catch-up page. It waits a moment before it goes, so it can be taken back.
     struct Held {
@@ -112,6 +112,12 @@ public final class BoardModel {
 
     /// The new session page.
     let start = Start()
+    /// The page with every earlier conversation, and whether it was opened from the new session page.
+    let resume = Resume()
+    private var resumesFromStart = false
+    /// The latest conversation was asked for, and goes on as soon as it is known which one that is.
+    private var continuing: Continuing?
+    private enum Continuing { case anywhere, folder(Start.Chosen) }
     /// Where the next new session goes, when it was asked for beside another.
     private var beside: (side: Panes.Side, of: SessionID)?
     /// Sessions this window opened that the engine has not shown yet, with the task they were given.
@@ -221,7 +227,12 @@ public final class BoardModel {
             talk.replace(from: from, with: items)
             if first, reading.contains(id) { talk.open() }
             look()
-        case .folders(let folders): start.take(folders)
+        case .folders(let folders, let fresh):
+            // What is lit up under someone's eyes stays lit when the list grows above it.
+            if page == .resume { resume.stay(in: resumable) }
+            start.take(folders)
+            resume.take(folders)
+            if fresh { continueLatest() }
         case .changes(let id, let files): take(files, of: id)
         case .screen(let id, let frame): talks[id]?.frame = frame
         case .copied(let text):
@@ -315,6 +326,8 @@ public final class BoardModel {
         talks[id] = nil
         rowFrames[id] = nil
         told[id] = nil
+        // It is one of the earlier ones now.
+        if page == .resume { send(.folders) }
     }
 
     /// What never reached Claude is back where it was written, in front of what is there now.
@@ -381,7 +394,7 @@ public final class BoardModel {
 
     /// The keyboard goes to whoever is in front. A question is answered with one key, so there the message box leaves it alone.
     func takeKeys() {
-        if page == .start { start.wantsTask += 1 } else if frontTalk?.questions.isEmpty == true { frontTalk?.wantsKeys += 1 }
+        if page == .start { start.wantsTask += 1 } else if page == .resume { resume.wantsKeys += 1 } else if frontTalk?.questions.isEmpty == true { frontTalk?.wantsKeys += 1 }
     }
 
     /// Someone clicked in this pane.
@@ -394,6 +407,7 @@ public final class BoardModel {
     }
 
     private func leavePage() {
+        continuing = nil
         flushAnswers()
         held = [:]
         (finding, query) = (false, "")
@@ -416,6 +430,75 @@ public final class BoardModel {
         look()
     }
 
+    // MARK: Earlier conversations
+
+    func openResume(_ words: String = "") {
+        (finding, query) = (false, "")
+        guard page != .resume else {
+            if !words.isEmpty { resume.query = words }
+            resume.wantsKeys += 1
+            return
+        }
+        resumesFromStart = page == .start
+        if !resumesFromStart { beside = nil }
+        leavePage()
+        page = .resume
+        resume.begin(words)
+        send(.folders)
+        look()
+    }
+
+    func leaveResume() {
+        guard page == .resume else { return }
+        if resumesFromStart || order.isEmpty {
+            page = .start
+            start.wantsTask += 1
+        } else {
+            page = .sessions
+            takeKeys()
+        }
+        look()
+    }
+
+    /// The latest that is not on the board. On the new session page, the latest in the folder chosen there.
+    private func askForLatest() {
+        guard continuing == nil, opening.isEmpty else { return }
+        if page == .start, start.typing, start.chosen == nil { return start.typePath() }
+        continuing = if page == .start, let chosen = start.chosen { .folder(chosen) } else { .anywhere }
+        // What is known may be old: the conversation may have gone on in Terminal since.
+        send(.folders)
+    }
+
+    private func continueLatest() {
+        guard let continuing else { return }
+        self.continuing = nil
+        let folders = switch continuing {
+        case .anywhere: start.folders
+        case .folder(let wanted): start.folders.filter { $0.path == wanted.path }
+        }
+        let all = folders.flatMap { folder in folder.earlier.map { (folder: folder, one: $0) } }.filter { talks[$0.one.id] == nil }
+        let latest = all.filter { $0.one.elsewhere == nil }.max { $0.one.used < $1.one.used }
+        let inPlace = { (talk: Talk) in if case .folder(let wanted) = continuing { talk.session.folder == wanted.path } else { true } }
+        // One that was closed a moment ago is not among them yet.
+        if let last = justClosed.filter(inPlace).max(by: { $0.session.touched < $1.session.touched }), last.session.touched >= latest?.one.used ?? 0 { return bringBack(last.id) }
+        if let latest { return carryOn(latest.one, in: latest.folder) }
+        guard case .folder(let folder) = continuing else {
+            return tell(all.isEmpty ? "There is no earlier conversation to continue." : "Every earlier conversation is open in another app.")
+        }
+        if let here = order.compactMap({ talks[$0] }).filter(inPlace).max(by: { $0.session.touched < $1.session.touched }) { return go(to: here.id) }
+        tell(all.compactMap(\.one.elsewhere).first.map { "The conversation in \(folder.name) is open in \($0). Close it there first." } ?? "There is no earlier conversation in \(folder.name) to continue.")
+    }
+
+    /// Closed a moment ago, with Undo still on offer.
+    var justClosed: [Talk] { closing.keys.compactMap { talks[$0] } }
+
+    func bringBack(_ id: SessionID) {
+        guard let one = closing[id] else { return }
+        one.undo()
+        endSlip()
+        go(to: id)
+    }
+
     func toggleCatchUp() {
         let was = page
         leavePage()
@@ -427,6 +510,11 @@ public final class BoardModel {
     /// Opens what the new session page says.
     func begin() {
         guard opening.isEmpty else { return }
+        if let words = Resume.asked(start.task) {
+            start.task = ""
+            return openResume(words)
+        }
+        continuing = nil
         guard let folder = start.chosen else { return start.typePath() }
         let id = UUID().uuidString.lowercased(), task = start.task.trimmed
         // The words stay in their box until the session is here: the folder may be refused.
@@ -437,10 +525,10 @@ public final class BoardModel {
 
     func carryOn(_ earlier: Folder.Earlier, in folder: Folder) {
         if order.contains(earlier.id) { return go(to: earlier.id) }
-        resume(earlier.id, in: folder.path)
+        wake(earlier.id, in: folder.path)
     }
 
-    private func resume(_ id: SessionID, in folder: String) {
+    func wake(_ id: SessionID, in folder: String) {
         coming[id] = ""
         opening.insert(id)
         send(.open(id: id, folder: folder, resume: true, copy: false, say: nil))
@@ -688,7 +776,8 @@ public final class BoardModel {
         laid?.panes.remove(id)
         if laid?.panes.root == nil { laid?.panes = Panes(next.map(Panes.Node.pane)) }
         if order.count < 2 { laid = nil }
-        if order.isEmpty { startNew() }
+        // The page with the earlier ones needs nobody on the board, and someone may be looking for one.
+        if order.isEmpty, page != .resume { startNew() }
         look()
         keep()
     }
@@ -700,7 +789,7 @@ public final class BoardModel {
             return endSlip()
         }
         // It stays on the list until it is here: the engine may refuse it.
-        resume(last.id, in: last.folder)
+        wake(last.id, in: last.folder)
     }
 
     private var reopenable: Session? { closed.last { !opening.contains($0.id) } }
@@ -717,7 +806,8 @@ public final class BoardModel {
     /// Keeps what is written, and wakes a sleeping session on the first letter so its answer comes sooner.
     func write(_ words: String, in talk: Talk) {
         guard words != talk.draft else { return }
-        if talk.draft.isEmpty, talk.session.state == .asleep { send(.warm(id: talk.id)) }
+        // A slash may become "/resume", which is not for this session.
+        if talk.draft.isEmpty, !words.hasPrefix("/"), talk.session.state == .asleep { send(.warm(id: talk.id)) }
         talk.draft = words
         keepSoon?()
         keepSoon = clock.after(1.5) { [weak self] in self?.keep() }
@@ -739,6 +829,10 @@ public final class BoardModel {
     func post(_ talk: Talk) {
         let words = talk.draft.trimmed
         guard !words.isEmpty || !talk.files.isEmpty else { return }
+        if talk.files.isEmpty, let asked = Resume.asked(words) {
+            write("", in: talk)
+            return openResume(asked)
+        }
         // Time to see the request before the words count as its answer.
         if let caught = talk.caught, clock.now() < caught + 2 { return }
         if !talk.questions.isEmpty, talk.files.isEmpty {
@@ -991,6 +1085,7 @@ public final class BoardModel {
         let talk = frontTalk, several = page == .sessions && panes.ids.count > 1
         return switch action {
         case .newSession, .find, .larger, .smaller, .normalSize: true
+        case .resume, .carryOn: ready
         case .catchUp: !order.isEmpty
         case .nextWaiting: !waiters.isEmpty
         case .splitRight: roomy && talk.map { splits($0.id, .right) } == true
@@ -1025,6 +1120,8 @@ public final class BoardModel {
         guard can(action) else { return }
         switch action {
         case .newSession: startNew()
+        case .resume: openResume()
+        case .carryOn: askForLatest()
         case .catchUp: toggleCatchUp()
         case .nextWaiting: nextWaiting()
         case .splitRight: split(.right)
@@ -1072,7 +1169,7 @@ public final class BoardModel {
 }
 
 public enum BoardAction: CaseIterable, Sendable {
-    case newSession, catchUp, nextWaiting, splitRight, splitBelow, details, terminal, talk, stop
+    case newSession, resume, carryOn, catchUp, nextWaiting, splitRight, splitBelow, details, terminal, talk, stop
     case closePane, closeSession, reopen, enlargePane, larger, smaller, normalSize
     case nextSession, previousSession, layOutAll, grid, one, two, three, four, paneLeft, paneRight, paneUp, paneDown, find
 }

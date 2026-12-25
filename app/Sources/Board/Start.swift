@@ -35,6 +35,12 @@ final class Start {
     func take(_ new: [Folder]) {
         (folders, arrived) = (new, true)
         if picked == nil || !new.contains(where: { $0.path == picked }) { picked = new.first?.path }
+        raise()
+    }
+
+    /// The one picked from further down the list comes up to where it can be seen.
+    private func raise() {
+        if let at = folders.firstIndex(where: { $0.path == picked }), at >= Self.few { folders.insert(folders.remove(at: at), at: 0) }
     }
 
     /// While typing: what matches, wherever it is in the list.
@@ -55,8 +61,7 @@ final class Start {
 
     func pick(_ folder: Folder) {
         (picked, typing, path) = (folder.path, false, "")
-        // The one picked from further down the list comes up to where it can be seen.
-        if let at = folders.firstIndex(where: { $0.path == folder.path }), at >= Self.few { folders.insert(folders.remove(at: at), at: 0) }
+        raise()
         wantsTask += 1
     }
 

@@ -2,7 +2,7 @@ import Foundation
 
 /// The keys that belong to the views. Everything with a menu item goes through `perform`.
 enum Press: Equatable {
-    case escape, enter, commandEnter, commandDown, pageUp, pageDown, bracketLeft, bracketRight
+    case escape, enter, commandEnter, commandDown, up, down, pageUp, pageDown, bracketLeft, bracketRight
     case digit(Int)
 }
 
@@ -13,6 +13,10 @@ extension BoardModel {
         switch key {
         case .escape: return escape()
         case .enter:
+            if page == .resume, !finding {
+                resume.current(in: resumable).map(carryOn)
+                return true
+            }
             guard listening, !finding else { return false }
             endVoice(.send)
             return true
@@ -20,6 +24,10 @@ extension BoardModel {
         case .commandDown:
             guard let talk = frontTalk, talk.away else { return false }
             talk.latest += 1
+            return true
+        case .up, .down:
+            guard page == .resume, !finding else { return false }
+            resume.move(key == .up ? -1 : 1, in: resumable)
             return true
         case .pageUp, .pageDown:
             guard let talk = frontTalk, !talk.session.terminal else { return false }
@@ -42,10 +50,17 @@ extension BoardModel {
         if drag != nil { (drag, calledOff) = (nil, true); return true }
         if finding {
             // Once for the words, once more for the field.
-            if query.isEmpty { finding = false; frontTalk?.wantsKeys += 1 } else { query = "" }
+            if query.isEmpty {
+                finding = false
+                if page == .sessions { frontTalk?.wantsKeys += 1 } else { takeKeys() }
+            } else { query = "" }
             return true
         }
         if listening { cancelVoice(); return true }
+        if page == .resume {
+            if resume.query.isEmpty { leaveResume() } else { resume.query = "" }
+            return true
+        }
         if page == .start, start.typing, start.folders.count > 0 { start.typing = false; return true }
         if page == .start, !order.isEmpty { leaveStart(); return true }
         guard let talk = frontTalk else { return false }

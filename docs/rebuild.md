@@ -89,7 +89,11 @@ When Claude deleted it, title and summary stay and a note says that writing star
 - `hello` also names the last 20 closed sessions, so ⇧⌘T works after a restart. Drafts, their files and the first task of a new session are
   kept by the window in its own notes (`remember`).
 - Sending: at most one `items` for a session every 33 ms, always from the first item that changed, always the last word in the end.
-- Folders: `src/claude.rs` `load_history`, 40 folders with 8 conversations each at most. Read transcripts for titles off the main loop.
+- Folders: `claude.rs` `folders`, 200 folders with their earlier conversations, 500 in all, the newest first. Read transcripts for titles off the
+  main loop. What was listed last goes out at once, then the new list with `fresh`.
+  A closed copy is listed with the folder it was made of, and goes on in its copy.
+- Resume (⌘O, or `/resume` in a message box) searches them all by title, first words, folder and id. Continue Latest (⇧⌘O) waits for the `fresh`
+  list and opens the newest that is not on the board or running elsewhere; on the new session page, the newest in the folder chosen there.
 
 One thread owns all state and takes everything from one channel; readers and timers only send to it. No async runtime. Rust that panics must not take the app with it: catch at
 the C edge, log, send `trouble`.

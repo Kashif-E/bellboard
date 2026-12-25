@@ -24,6 +24,24 @@ struct PictureTests {
         try await Stage(Sample.model(.ask), size).keep("x-small-ask")
         try await Stage(Sample.model(.review), size).keep("x-small-review")
         try await Stage(Sample.model(.everything), size).keep("x-small-everything")
+        try await Stage(Sample.model(.resume), size).keep("x-small-resume")
+    }
+
+    @Test func resume() async throws {
+        let model = Sample.model(.resume)
+        let stage = await Stage(model, dark: true)
+        try stage.keep("x-resume-night")
+        model.resume.query = "recipe photo"
+        await stage.settle()
+        try stage.keep("x-resume-found")
+        model.resume.query = "submarine"
+        await stage.settle()
+        try stage.keep("x-resume-nothing")
+        model.leaveResume()
+        model.find()
+        model.query = "submarine"
+        await stage.settle()
+        try stage.keep("x-resume-sidebar")
     }
 
     @Test func thirtySessions() async throws {

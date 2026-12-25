@@ -432,6 +432,10 @@ struct FieldTests {
         #expect(press(try key("0", 29)) == nil)
         #expect(press(try key("[", 33)) == .bracketLeft)
         #expect(press(try key("a", 0)) == nil)
+        #expect(press(try key("\u{F700}", 126)) == .up)
+        #expect(press(try key("\u{F701}", 125)) == .down)
+        #expect(press(try key("\u{F701}", 125, .command)) == .commandDown)
+        #expect(press(try key("\u{F700}", 126, .shift)) == nil)
     }
 
     @Test func theWindowsButtonsStandInTheSidebar() async throws {

@@ -49,7 +49,7 @@ struct Sidebar: View {
                 .focused($finding)
                 .accessibilityLabel("Search")
                 .onSubmit {
-                    guard let first = model.found.first else { return }
+                    guard let first = model.found.first else { return model.openResume(model.query.trimmed) }
                     model.query = ""
                     model.go(to: first.id)
                 }
@@ -78,6 +78,9 @@ struct Sidebar: View {
                     if wide, model.found.isEmpty, model.ready {
                         Text(model.order.isEmpty ? "Your sessions will be listed here." : "Nothing found.")
                             .font(.small).foregroundStyle(.soft).padding(.top, 20).frame(maxWidth: .infinity)
+                        if model.searching {
+                            Button("Search earlier ones") { model.openResume(model.query.trimmed) }.buttonStyle(Pill(height: 32, inset: 14)).padding(.top, 8)
+                        }
                     }
                 }
                 .overlay(alignment: .topLeading) { mark }

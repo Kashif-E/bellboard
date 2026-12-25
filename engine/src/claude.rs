@@ -8,7 +8,7 @@ use crate::protocol::{Earlier, Folder};
 use crate::{Settings, git, host};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -195,6 +195,8 @@ pub struct Past {
     pub id: String,
     pub folder: PathBuf,
     pub title: String,
+    /// The first thing the person wrote in it, where Claude's history has it.
+    pub said: String,
     pub used: u64,
 }
 
@@ -224,9 +226,18 @@ impl History {
             let title = prompt.display.trim().lines().next().unwrap_or_default().trim();
             let title = if title.starts_with('/') { String::new() } else { title.chars().take(120).collect() };
             let id = prompt.session_id.unwrap_or_default();
-            history.add(Past { id, folder, title, used: prompt.timestamp });
+            history.add(Past { id, folder, said: title.clone(), title, used: prompt.timestamp });
         }
         history
+    }
+
+    /// The app knows better than Claude's history where a session of its own belongs.
+    fn add_own(&mut self, past: Past) {
+        let (id, folder) = (past.id.clone(), past.folder.clone());
+        self.add(past);
+        if let Some(known) = self.past.get_mut(&id) {
+            known.folder = folder;
+        }
     }
 
     fn add(&mut self, past: Past) {
@@ -235,13 +246,50 @@ impl History {
         if past.id.is_empty() {
             return;
         }
-        let known = self.past.entry(past.id.clone()).or_insert_with(|| Past { title: String::new(), ..past.clone() });
+        let known = self.past.entry(past.id.clone()).or_insert_with(|| Past {
+            title: String::new(),
+            said: String::new(),
+            ..past.clone()
+        });
         known.used = known.used.max(past.used);
         if known.title.is_empty() {
             known.title = past.title;
         }
+        if known.said.is_empty() {
+            known.said = past.said;
+        }
     }
 }
+
+/// Every conversation there is a transcript of, looked up once: a folder's name says where one should be, but not
+/// always, and there can be a thousand folders to look through.
+fn transcripts(config: &Path) -> HashMap<String, PathBuf> {
+    let projects = match fs::read_dir(config.join("projects")) {
+        Ok(projects) => projects,
+        Err(err) => {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                eprintln!("bellboard: listing conversations failed: {err}");
+            }
+            return HashMap::new();
+        }
+    };
+    let inside = |folder: fs::DirEntry| match fs::read_dir(folder.path()) {
+        Ok(files) => Some(files),
+        Err(err) => {
+            if err.kind() != std::io::ErrorKind::NotADirectory {
+                eprintln!("bellboard: listing the conversations of a folder failed: {err}");
+            }
+            None
+        }
+    };
+    let files = projects.flatten().filter_map(inside).flatten().flatten();
+    let files = files.map(|file| file.path()).filter(|path| path.extension().is_some_and(|kind| kind == "jsonl"));
+    files.filter_map(|path| Some((path.file_stem()?.to_str()?.to_string(), path))).collect()
+}
+
+/// More than anyone looks through. The title of each is read from its transcript.
+pub const MOST_EARLIER: usize = 500;
+const MOST_FOLDERS: usize = 200;
 
 /// Folders used lately with what was done in each, the latest first: only folders that still exist and
 /// conversations that can still be opened, with Claude's own titles where it wrote one. `own` are the
@@ -257,27 +305,41 @@ pub fn folders(settings: &Settings, own: Vec<Past>, ours: &[u32]) -> Vec<Folder>
         }
     };
     let mut history = History::parse(&text);
-    own.into_iter().for_each(|past| history.add(past));
+    own.into_iter().for_each(|past| history.add_own(past));
 
     let mut folders: Vec<(PathBuf, u64)> = history.folders.into_iter().collect();
     folders.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     folders.retain(|(path, _)| !settings.skip.iter().any(|skip| path.starts_with(skip)));
-    let folders = folders.into_iter().filter(|(path, _)| path.is_dir()).take(40);
+    let folders: Vec<(PathBuf, u64)> =
+        folders.into_iter().filter(|(path, _)| path.is_dir()).take(MOST_FOLDERS).collect();
+    let shown: HashSet<&PathBuf> = folders.iter().map(|(path, _)| path).collect();
 
-    let mut past: Vec<Past> = history.past.into_values().filter(|past| !past.title.is_empty()).collect();
+    let mut past: Vec<Past> = history.past.into_values().filter(|past| shown.contains(&past.folder)).collect();
     past.sort_by(|a, b| b.used.cmp(&a.used).then(a.id.cmp(&b.id)));
+    let transcripts = transcripts(&settings.config);
+    // Where it should be goes before a copy that lies somewhere else.
+    let find = |past: &Past| {
+        let expected = settings.config.join("projects").join(slug(&past.folder)).join(format!("{}.jsonl", past.id));
+        if expected.is_file() { Some(expected) } else { transcripts.get(&past.id).cloned() }
+    };
+    past.retain(|past| transcripts.contains_key(&past.id));
+    past.truncate(MOST_EARLIER);
     let running = elsewhere(&settings.config, ours);
     let hosts = if running.is_empty() { host::Hosts::default() } else { host::Hosts::now() };
 
     folders
+        .into_iter()
         .map(|(path, used)| {
-            let here = past.iter().filter(|past| past.folder == path);
-            let open = here.filter_map(|past| Some((past, transcript(&settings.config, &path, &past.id)?)));
-            let earlier = open.take(8).map(|(past, transcript)| Earlier {
-                id: past.id.clone(),
-                title: title(&transcript).unwrap_or_else(|| past.title.clone()),
-                used: past.used,
-                elsewhere: running.iter().find(|live| live.session_id == past.id).map(|live| hosts.of(live.pid)),
+            let earlier = past.iter().filter(|past| past.folder == path).filter_map(|past| {
+                let title = title(&find(past)?).unwrap_or_else(|| past.title.clone());
+                // Only commands were typed, and Claude gave it no name: nothing happened there to go back to.
+                (!title.is_empty()).then(|| Earlier {
+                    id: past.id.clone(),
+                    said: if past.said == title { String::new() } else { past.said.clone() },
+                    title,
+                    used: past.used,
+                    elsewhere: running.iter().find(|live| live.session_id == past.id).map(|live| hosts.of(live.pid)),
+                })
             });
             Folder {
                 name: folder_name(settings, &path),
@@ -403,13 +465,76 @@ mod tests {
             prompt(&dir.join("no"), "s3", 9),
         ];
         fs::write(settings.config.join("history.jsonl"), lines.join("\n")).unwrap();
-        let own = Past { id: "own".into(), folder: one.clone(), title: "Mine".into(), used: 7 };
+        let own = Past { id: "own".into(), folder: one.clone(), title: "Mine".into(), said: String::new(), used: 7 };
         let found = folders(&settings, vec![own], &[]);
         fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].name.as_str(), found[0].used, found[0].git), ("one", 7, false));
         let titles: Vec<_> = found[0].earlier.iter().map(|past| past.title.as_str()).collect();
         assert_eq!(titles, ["Mine", "Round the times"]);
+        let said: Vec<_> = found[0].earlier.iter().map(|past| past.said.as_str()).collect();
+        assert_eq!(said, ["", "Hello"]);
+    }
+
+    /// A folder that is gone must not use up places, and a conversation of commands only counts once Claude gave it a name.
+    #[test]
+    fn only_what_can_be_shown_is_counted() {
+        let dir = temp();
+        let mut settings = Settings::usual(None);
+        settings.config = dir.join("claude");
+        settings.skip = Vec::new();
+        let (one, gone) = (dir.join("one"), dir.join("gone"));
+        fs::create_dir_all(&one).unwrap();
+        let backup = settings.config.join("projects/backup");
+        let project = settings.config.join("projects").join(slug(&one));
+        fs::create_dir_all(&backup).unwrap();
+        fs::create_dir_all(&project).unwrap();
+        let mut lines = Vec::new();
+        for at in 0..MOST_EARLIER {
+            let id = format!("gone{at}");
+            fs::write(backup.join(format!("{id}.jsonl")), "\n").unwrap();
+            lines.push(json!({"display": "Hi", "timestamp": 1000 + at, "project": gone, "sessionId": id}).to_string());
+        }
+        for (id, display) in [("named", "/review 12"), ("bare", "/exit"), ("said", "Hello")] {
+            lines.push(json!({"display": display, "timestamp": 5, "project": one, "sessionId": id}).to_string());
+            fs::write(project.join(format!("{id}.jsonl")), "\n").unwrap();
+        }
+        let titled = |title: &str| json!({"type": "ai-title", "aiTitle": title}).to_string();
+        fs::write(project.join("named.jsonl"), titled("Review the change")).unwrap();
+        fs::write(backup.join("named.jsonl"), titled("An old copy")).unwrap();
+        fs::write(settings.config.join("history.jsonl"), lines.join("\n")).unwrap();
+        let found = folders(&settings, Vec::new(), &[]);
+        fs::remove_dir_all(&dir).unwrap();
+        let titles: Vec<_> = found[0].earlier.iter().map(|past| past.title.as_str()).collect();
+        assert_eq!((found.len(), titles), (1, vec!["Review the change", "Hello"]));
+    }
+
+    /// Claude shortens very long folder names in a way of its own, and people have more than a handful of conversations.
+    #[test]
+    fn every_conversation_of_a_folder_is_listed_wherever_its_transcript_is() {
+        let dir = temp();
+        let mut settings = Settings::usual(None);
+        settings.config = dir.join("claude");
+        settings.skip = Vec::new();
+        let one = dir.join("one");
+        let shortened = settings.config.join("projects/shortened-1a2b");
+        fs::create_dir_all(&one).unwrap();
+        fs::create_dir_all(&shortened).unwrap();
+        let ids: Vec<String> = (0..30).map(|at| format!("s{at}")).collect();
+        let lines: Vec<String> = ids
+            .iter()
+            .enumerate()
+            .map(|(at, id)| json!({"display": id, "timestamp": 100 - at, "project": one, "sessionId": id}).to_string())
+            .collect();
+        for id in &ids {
+            fs::write(shortened.join(format!("{id}.jsonl")), "\n").unwrap();
+        }
+        fs::write(settings.config.join("history.jsonl"), lines.join("\n")).unwrap();
+        let found = folders(&settings, Vec::new(), &[]);
+        fs::remove_dir_all(&dir).unwrap();
+        let listed: Vec<_> = found[0].earlier.iter().map(|past| past.id.clone()).collect();
+        assert_eq!(listed, ids);
+        assert!(found[0].earlier.iter().all(|past| past.said.is_empty()));
     }
 
     #[test]

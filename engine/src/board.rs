@@ -208,6 +208,8 @@ pub struct Board {
     folders: Option<Vec<Folder>>,
     folders_wanted: bool,
     listing: bool,
+    /// Someone asked while they were being listed. That list may miss what happened since, so another one is made.
+    list_again: bool,
     /// When to save, if there is something to save.
     unsaved: Option<Instant>,
     /// False when the saved board could not be read and must not be written over.
@@ -236,6 +238,7 @@ impl Board {
             folders: None,
             folders_wanted: false,
             listing: false,
+            list_again: false,
             unsaved: None,
             may_save: !locked,
             save_failed: false,
@@ -698,8 +701,11 @@ impl Board {
             Msg::Listed(folders) => {
                 self.listing = false;
                 self.folders = Some(folders);
-                if std::mem::take(&mut self.folders_wanted) {
-                    self.show_folders();
+                if std::mem::take(&mut self.list_again) {
+                    self.show_folders(false);
+                    self.list_folders();
+                } else if std::mem::take(&mut self.folders_wanted) {
+                    self.show_folders(true);
                 }
             }
             Msg::Compared(id, files) => {
@@ -723,8 +729,9 @@ impl Board {
             Command::Folders => {
                 self.folders_wanted = true;
                 if self.folders.is_some() {
-                    self.show_folders();
+                    self.show_folders(false);
                 }
+                self.list_again = self.listing;
                 self.list_folders();
             }
             Command::Order { ids } => {
@@ -818,7 +825,10 @@ impl Board {
             }
             return;
         }
+        // A copy is listed with the folder it was made of, and goes on where it was.
+        let place = self.closed.iter().find(|saved| resume && saved.session_id == id).map(|saved| saved.cwd.clone());
         let folder = match folder.strip_prefix('~') {
+            _ if place.is_some() => place.unwrap_or_default(),
             Some(rest) => self.settings.person.join(rest.trim_start_matches('/')),
             None => PathBuf::from(folder),
         };
@@ -886,7 +896,7 @@ impl Board {
             // Without a conversation there is nothing to name.
             saved.name = saved.name.or_else(|| row.chat.first_words().filter(|_| known));
             self.closed.insert(0, saved);
-            self.closed.truncate(200);
+            self.closed.truncate(claude::MOST_EARLIER);
         }
         (self.heard)(Event::Closed { id });
         self.save_soon();
@@ -1001,27 +1011,33 @@ impl Board {
             id: id.clone(),
             folder: folder.into(),
             title: title.unwrap_or_default(),
+            said: String::new(),
             used,
         };
         let here = self.rows.iter().map(|row| past(&row.id, row.origin(), row.title.clone(), row.touched));
-        let closed =
-            self.closed.iter().map(|saved| past(&saved.session_id, &saved.cwd, saved.name.clone(), saved.touched));
-        let own: Vec<Past> = here.chain(closed).collect();
+        let mut own: Vec<Past> = here.collect();
+        let closed = self.closed.iter().map(|saved| {
+            let folder = saved.from.as_deref().unwrap_or(&saved.cwd);
+            (past(&saved.session_id, folder, saved.name.clone(), saved.touched), saved.cwd.clone())
+        });
+        let closed: Vec<(Past, PathBuf)> = closed.collect();
         let ours: Vec<u32> = self.running.values().map(Running::pid).collect();
         let settings = self.settings.clone();
         self.work("listing folders", Msg::Listed(Vec::new()), move || {
+            // Without the copy it worked in, there is nowhere to go on.
+            own.extend(closed.into_iter().filter(|(_, place)| place.is_dir()).map(|(past, _)| past));
             Msg::Listed(claude::folders(&settings, own, &ours))
         });
     }
 
-    fn show_folders(&mut self) {
+    fn show_folders(&mut self, fresh: bool) {
         let mut folders = self.folders.clone().unwrap_or_default();
         for folder in &mut folders {
             let path = Path::new(&folder.path);
             folder.open = self.rows.iter().any(|row| row.origin() == path || row.folder == path);
             folder.earlier.retain(|earlier| self.at(&earlier.id).is_none());
         }
-        (self.heard)(Event::Folders { folders });
+        (self.heard)(Event::Folders { folders, fresh });
     }
 
     fn has_copied(&mut self, id: &str, copy: Result<PathBuf, String>) {

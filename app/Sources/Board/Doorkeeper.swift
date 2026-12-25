@@ -177,6 +177,8 @@ struct Doorkeeper: NSViewRepresentable {
             case (36, []), (76, []): return .enter
             case (36, .command), (76, .command): return .commandEnter
             case (125, .command): return .commandDown
+            case (126, []): return .up
+            case (125, []): return .down
             case (116, []): return .pageUp
             case (121, []): return .pageDown
             default: break

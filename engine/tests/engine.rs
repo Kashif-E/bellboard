@@ -691,6 +691,9 @@ fn a_closed_conversation_can_be_opened_again() {
         (folders[0].name.as_str(), folders[0].earlier[0].title.as_str(), folders[0].open),
         ("a", "Hi there", false)
     );
+    world.fresh.clear();
+    world.send(Command::Folders);
+    world.until("what was known, then what is true now", |world| world.fresh == [false, true]);
     let path = folder.to_string_lossy().into_owned();
     world.send(Command::Open { id: id.clone(), folder: path, resume: true, copy: false, say: Some("Hi again".into()) });
     world.until("the answer", |world| world.items(&id).last() == Some(&said("Hello again.")));
@@ -718,10 +721,43 @@ fn a_copy_works_beside_the_original() {
         say: Some("Try it".into()),
     });
     world.until_state(&second, State::Ready);
-    let copy = world.session(&second);
+    let copy = world.session(&second).clone();
     assert_eq!((copy.name.as_str(), copy.copy, copy.branch.as_deref()), ("tide 2", true, Some("bellboard/tide-2")));
     assert!(copy.folder.contains("/board/copies/tide-2"), "{}", copy.folder);
     assert_eq!(world.session(&first).branch.as_deref(), Some("main"));
+
+    // Closed, it is found with the folder it was made of, and goes on in its copy.
+    let running = world.left().len();
+    world.send(Command::Close { id: second.clone() });
+    world.until("it to close", |world| world.closed == [second.clone()]);
+    world.until("the process to end", |world| world.left().len() < running);
+    world.fresh.clear();
+    world.send(Command::Folders);
+    world.until("a new list", |world| world.fresh.last() == Some(&true));
+    let folders = world.folders.clone().unwrap();
+    let tide = folders.iter().find(|folder| folder.name == "tide").unwrap();
+    assert!(tide.earlier.iter().any(|earlier| earlier.id == second), "{folders:?}");
+    let path = tide.path.clone();
+    world.sessions.remove(&second);
+    world.send(Command::Open { id: second.clone(), folder: path, resume: true, copy: false, say: None });
+    world.until("it to come back", |world| world.sessions.contains_key(&second));
+    let back = world.session(&second);
+    assert_eq!((&back.folder, back.copy), (&copy.folder, true));
+}
+
+/// A list that was begun before may miss what happened since, so it is not called fresh.
+#[test]
+fn asked_twice_in_a_hurry_the_list_is_made_again() {
+    let (mut world, _) = World::ready("a");
+    world.until("nothing more to come", |world| world.hello.is_some());
+    world.send(Command::Folders);
+    world.until("a new list", |world| world.fresh.last() == Some(&true));
+    world.fresh.clear();
+    world.send(Command::Folders);
+    world.send(Command::Folders);
+    world.until("another one", |world| world.fresh.last() == Some(&true));
+    // What was known, twice, and the list that was already being made: none of them is fresh.
+    assert_eq!(world.fresh, [false, false, false, true]);
 }
 
 #[test]

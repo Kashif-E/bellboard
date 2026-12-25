@@ -49,6 +49,8 @@ The window's tests can save what they draw; see `app/Tests/BoardTests`.
 | | |
 |---|---|
 | ⌘N | New session: choose a folder, or carry on an earlier conversation |
+| ⌘O | Resume: search every earlier conversation in every folder, like `claude --resume`. Typing `/resume` does the same |
+| ⇧⌘O | Continue the latest conversation that is not open yet, like `claude --continue`. On the new session page, the latest in the chosen folder |
 | ⌘E | Catch up: everything that waits for you, on one page |
 | ⌘J | Go to whoever is waiting |
 | ⌘⏎, esc, 1 to 9 | Allow, don't allow, choose an answer |

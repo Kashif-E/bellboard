@@ -6,7 +6,7 @@ import Screen
 @MainActor
 public enum Sample {
     public enum Scene: String, CaseIterable, Sendable {
-        case main, read, review, everything, ask, choose, failed, split, voice, night, reviewNight, start
+        case main, read, review, everything, ask, choose, failed, split, voice, night, reviewNight, start, resume
         public var isDark: Bool { self == .night || self == .reviewNight }
     }
 
@@ -52,6 +52,7 @@ public enum Sample {
         case .review, .reviewNight: model.read("/work/recipe-box/TimerStore.swift", of: "recipe-box")
         case .everything: model.perform(.catchUp)
         case .start: model.perform(.newSession)
+        case .resume: model.perform(.resume)
         case .voice:
             model.pretendVoice(Voice(
                 id: "recipe-box", stage: .listening, settled: "Yes, and play a soft chime when the timer", guess: "ends",
@@ -71,7 +72,12 @@ private final class Pretend {
 
     func hear(_ command: Command) {
         switch command {
-        case .folders: answer(.folders(Self.folders))
+        case .folders:
+            answer(.folders(Self.folders.map { folder in
+                var folder = folder
+                folder.earlier.removeAll { one in sessions.contains { $0.id == one.id } }
+                return folder
+            }))
         case .changes(let id): answer(.changes(id: id, files: id == "recipe-box" ? Self.changes : []))
         case .seen(let id): change(id) { ($0.unread, $0.seen) = (false, self.count(id)) }
         case .say(let id, let text, let files):
@@ -84,13 +90,15 @@ private final class Pretend {
         case .close(let id):
             sessions.removeAll { $0.id == id }
             answer(.closed(id: id))
-        case .open(let id, let folder, _, let copy, let say):
+        case .open(let id, let folder, let resume, let copy, let say):
             let twice = sessions.count { $0.folder == folder }
             var new = Self.session(id, .next(for: folder, here: sessions.map(\.buddy)), .ready, "Ready", 0)
             (new.folder, new.copy, new.branch) = (folder, copy, copy ? nil : "main")
             new.name = folder.fileName + (twice > 0 ? " \(twice + 1)" : "")
             sessions.insert(new, at: 0)
+            if resume, let one = Self.folders.flatMap(\.earlier).first(where: { $0.id == id }) { new.title = one.title }
             answer(.session(new))
+            if let title = new.title { add(id, .you(text: title, files: [])); add(id, Self.say("Done. Tell me what comes next.")) }
             if let say { hear(.say(id: id, text: say, files: [])) }
         case .terminal(let id, let on, _, let columns, let lines):
             change(id) { $0.terminal = on }
@@ -248,13 +256,18 @@ private final class Pretend {
 
     static let folders: [Folder] = [
         Folder(path: "/work/tide-tables", name: "tide-tables", used: at(60 * 24), open: false, git: true, earlier: [
-            .init(id: "tide-1", title: "Round the times to the minute", used: at(60 * 24), elsewhere: nil),
-            .init(id: "tide-2", title: "Add the harbour at Falmouth", used: at(60 * 72), elsewhere: nil),
+            .init(id: "tide-1", title: "Round the times to the minute", said: "the times on the tide page have seconds, nobody needs those", used: at(60 * 24), elsewhere: nil),
+            .init(id: "tide-2", title: "Add the harbour at Falmouth", said: "can you add falmouth too", used: at(60 * 72), elsewhere: nil),
         ]),
         Folder(path: "/work/recipe-box", name: "recipe-box", used: at(2), open: true, git: true, earlier: [
-            .init(id: "recipe-1", title: "Sort the shopping list by aisle", used: at(60 * 72), elsewhere: nil),
+            .init(id: "recipe-1", title: "Sort the shopping list by aisle", said: "I walk past the milk three times", used: at(60 * 72), elsewhere: nil),
+            .init(id: "recipe-2", title: "Halve a recipe without odd numbers", said: "0.5 eggs is not a thing", used: at(60 * 50), elsewhere: nil),
+            .init(id: "recipe-3", title: "Import recipes from a photo", used: at(60 * 24 * 12), elsewhere: nil),
         ]),
-        Folder(path: "/work/garden-notes", name: "garden-notes", used: at(60 * 24 * 9), open: false, git: true, earlier: []),
+        Folder(path: "/work/garden-notes", name: "garden-notes", used: at(60 * 24 * 9), open: false, git: true, earlier: [
+            .init(id: "garden-1", title: "When to plant what, by month", said: "make a page I can print and hang in the shed", used: at(60 * 24 * 9), elsewhere: nil),
+            .init(id: "garden-2", title: "Find the photo of the blue iris", used: at(60 * 5), elsewhere: "Terminal"),
+        ]),
     ]
 
     static let changes: [Change] = [

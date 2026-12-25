@@ -37,6 +37,7 @@ public struct BoardView: View {
                 switch model.page {
                 case .catchUp: CatchUp(model: model)
                 case .start: StartPage(model: model)
+                case .resume: ResumePage(model: model)
                 case .sessions: sessions(area.size)
                 }
                 slip

@@ -50,7 +50,8 @@ public enum Event: Equatable, Sendable {
     case session(Session)
     case closed(id: SessionID)
     case items(id: SessionID, from: Int, items: [Item])
-    case folders([Folder])
+    /// What was known comes at once, and again when it has been looked up: then it is `fresh`.
+    case folders([Folder], fresh: Bool = true)
     case changes(id: SessionID, files: [Change])
     case screen(id: SessionID, Frame)
     case copied(text: String)
@@ -156,6 +157,8 @@ public struct Folder: Codable, Equatable, Identifiable, Sendable {
     public struct Earlier: Codable, Equatable, Identifiable, Sendable {
         public var id: SessionID
         public var title: String
+        /// The first thing the person wrote in it. Empty when it is the title, or not known.
+        public var said = ""
         public var used: Double
         public var elsewhere: String?
     }
@@ -337,7 +340,7 @@ extension Event: Decodable {
         case "session": self = .session(try c.decode(Session.self, forKey: "session"))
         case "closed": self = .closed(id: try id())
         case "items": self = .items(id: try id(), from: try c.decode(Int.self, forKey: "from"), items: try c.decode([Item].self, forKey: "items"))
-        case "folders": self = .folders(try c.decode([Folder].self, forKey: "folders"))
+        case "folders": self = .folders(try c.decode([Folder].self, forKey: "folders"), fresh: try c.decode(Bool.self, forKey: "fresh"))
         case "changes": self = .changes(id: try id(), files: try c.decode([Change].self, forKey: "files"))
         case "screen": self = .screen(id: try id(), try c.decode(Frame.self, forKey: "screen"))
         case "copied": self = .copied(text: try c.decode(String.self, forKey: "text"))

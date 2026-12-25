@@ -15,7 +15,7 @@ struct StartPage: View {
                 VStack(alignment: .leading, spacing: 28) {
                     Text("Where should Claude work?").font(.heading(26)).tracking(-0.52).accessibilityAddTraits(.isHeader)
                     folders
-                    if let place = start.place, !place.earlier.isEmpty { earlier(place) }
+                    if start.folders.contains(where: { !$0.earlier.isEmpty }) { earlier(start.place) }
                 }
                 .frame(maxWidth: 592, alignment: .leading)
                 .padding(EdgeInsets(top: 72, leading: 24, bottom: 24, trailing: 24))
@@ -98,22 +98,38 @@ struct StartPage: View {
         }
     }
 
-    private func earlier(_ folder: Folder) -> some View {
+    private func earlier(_ folder: Folder?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Or carry on in \(folder.name)").font(.bold14).foregroundStyle(.soft).padding(.bottom, 7).accessibilityAddTraits(.isHeader)
-            ForEach(folder.earlier) { one in
-                Button { model.carryOn(one, in: folder) } label: {
-                    HStack(spacing: 13) {
-                        Text(one.title).font(.system(size: 15)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(one.elsewhere.map { "Open in \($0)" } ?? Date(engine: one.used).words(at: model.clock.now(), today: false)).font(.small).foregroundStyle(.soft).fixedSize()
-                    }
-                    .padding(.horizontal, 14).frame(minHeight: 48)
-                }
-                .buttonStyle(Quiet(radius: 14))
-                .disabled(one.elsewhere != nil)
-                .padding(.horizontal, -14)
-                .help(one.elsewhere == nil ? "" : "It is open somewhere else. Close it there first.")
+            if let folder, !folder.earlier.isEmpty {
+                Text("Or carry on in \(folder.name)").font(.bold14).foregroundStyle(.soft).padding(.bottom, 7).accessibilityAddTraits(.isHeader)
+                recent(folder)
             }
+            Button { model.perform(.resume) } label: {
+                HStack(spacing: 13) {
+                    Image(systemName: "clock.arrow.circlepath").font(.system(size: 16)).frame(width: 20)
+                    Text("All earlier conversations").font(.system(size: 15)).frame(maxWidth: .infinity, alignment: .leading)
+                    Text("⌘O").font(.small).foregroundStyle(.soft)
+                }
+                .padding(.horizontal, 14).frame(minHeight: 48)
+            }
+            .buttonStyle(Quiet(radius: 14))
+            .padding(.horizontal, -14)
+        }
+    }
+
+    private func recent(_ folder: Folder) -> some View {
+        ForEach(folder.earlier.prefix(Start.few)) { one in
+            Button { model.carryOn(one, in: folder) } label: {
+                HStack(spacing: 13) {
+                    Text(one.title).font(.system(size: 15)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(one.elsewhere.map { "Open in \($0)" } ?? Date(engine: one.used).words(at: model.clock.now(), today: false)).font(.small).foregroundStyle(.soft).fixedSize()
+                }
+                .padding(.horizontal, 14).frame(minHeight: 48)
+            }
+            .buttonStyle(Quiet(radius: 14))
+            .disabled(one.elsewhere != nil)
+            .padding(.horizontal, -14)
+            .help(one.elsewhere == nil ? "" : "It is open somewhere else. Close it there first.")
         }
     }
 

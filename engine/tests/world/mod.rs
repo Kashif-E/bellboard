@@ -30,6 +30,7 @@ pub struct World {
     pub history: HashMap<String, Vec<(State, String)>>,
     pub items: HashMap<String, Vec<Item>>,
     pub folders: Option<Vec<Folder>>,
+    pub fresh: Vec<bool>,
     pub changes: Option<Vec<Change>>,
     pub screen: Option<Screen>,
     pub copied: Option<String>,
@@ -77,6 +78,7 @@ impl World {
             history: HashMap::new(),
             items: HashMap::new(),
             folders: None,
+            fresh: Vec::new(),
             changes: None,
             screen: None,
             copied: None,
@@ -186,7 +188,10 @@ impl World {
                 all.truncate(from);
                 all.extend(items);
             }
-            Event::Folders { folders } => self.folders = Some(folders),
+            Event::Folders { folders, fresh } => {
+                self.folders = Some(folders);
+                self.fresh.push(fresh);
+            }
             Event::Changes { files, .. } => self.changes = Some(files),
             Event::Screen { id, screen } => {
                 assert!(self.sessions[&id].terminal, "a screen comes only after the session says so");

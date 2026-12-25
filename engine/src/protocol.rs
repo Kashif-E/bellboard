@@ -91,7 +91,8 @@ pub enum Event {
     Busy,
     /// The conversation from item `from` on. What came after it before is replaced.
     Items { id: Id, from: usize, items: Vec<Item> },
-    Folders { folders: Vec<Folder> },
+    /// What was known comes at once, and again when it has been looked up: then it is `fresh`.
+    Folders { folders: Vec<Folder>, fresh: bool },
     Changes { id: Id, files: Vec<Change> },
     Screen { id: Id, screen: Screen },
     Copied { text: String },
@@ -284,6 +285,8 @@ pub struct Folder {
 pub struct Earlier {
     pub id: Id,
     pub title: String,
+    /// The first thing the person wrote in it. Empty when it is the title, or not known.
+    pub said: String,
     pub used: u64,
     /// It is running in another app, such as Terminal, and must not be opened twice.
     pub elsewhere: Option<String>,

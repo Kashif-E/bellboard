@@ -7,6 +7,9 @@ struct BoardMenus: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             item("New Session", .newSession, "n")
+            Divider()
+            item("Resume Session…", .resume, "o")
+            item("Continue Latest Session", .carryOn, "o", [.command, .shift])
             item("Reopen Closed Session", .reopen, "t", [.command, .shift])
             Divider()
             item("Close Session", .closeSession, "w")
