@@ -10,7 +10,8 @@ if pgrep -f "${app:A}/Contents/MacOS/" >/dev/null; then
   exit 1
 fi
 jobs=${JOBS:-4}
-(cd engine && cargo build --release -j "$jobs")
+# Rust writes the full path of every library file into the app. Nobody needs to know whose folder it was.
+(cd engine && RUSTFLAGS="--remap-path-prefix=$HOME=~" cargo build --release -j "$jobs")
 (cd app && swift build -c release --jobs "$jobs" --product Bellboard)
 built=$(cd app && swift build -c release --show-bin-path)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' engine/Cargo.toml | head -1)
@@ -24,6 +25,8 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$work/icon.iconset" -o "$new/Contents/Resources/Bellboard.icns"
 cp "$built/Bellboard" "$new/Contents/MacOS/Bellboard"
+# The notes for a debugger name every folder it was built in.
+strip -S "$new/Contents/MacOS/Bellboard"
 for bundle in "$built"/*.bundle(N); do cp -R "$bundle" "$new/Contents/Resources/"; done
 cat > "$new/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
